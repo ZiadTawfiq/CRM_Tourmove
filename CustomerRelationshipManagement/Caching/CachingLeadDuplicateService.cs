@@ -9,33 +9,55 @@ namespace CustomerRelationshipManagement.Caching
     {
         private readonly IleadDuplicateService _duplicateService;
         private IMemoryCache _cache;
-        public CachingLeadDuplicateService(IleadDuplicateService duplicateService, IMemoryCache cache)
+        private readonly ICacheVersionManager _cacheVersionManager;
+        private readonly IEmployeeService _employeeService;
+        public CachingLeadDuplicateService(IleadDuplicateService duplicateService, IMemoryCache cache, ICacheVersionManager cacheVersionManager)
         {
              _duplicateService = duplicateService;
              _cache = cache;
+             _cacheVersionManager = cacheVersionManager;
         }
-        public Task DeleteDuplicateAsync(int duplicateLeadId)
+        public async Task DeleteDuplicateAsync(int duplicateLeadId)
         {
-        }
-
-        public Task<int> DuplicateLead(int leadId, CreateLeadDto? attemptedLead = null)
-        {
-            throw new NotImplementedException();
+            await _duplicateService.DeleteDuplicateAsync(duplicateLeadId);
+            _cacheVersionManager.Invalidate(CacheGroups.DuplicateLeads);
         }
 
-        public Task<List<PendingDuplicateDto>> GetPendingDuplicatesForCurrentUserAsync()
+        public async Task<int> DuplicateLead(int leadId, CreateLeadDto? attemptedLead = null)
         {
-            throw new NotImplementedException();
+            var result = await _duplicateService.DuplicateLead(leadId, attemptedLead);
+            _cacheVersionManager.Invalidate(CacheGroups.DuplicateLeads);
+            return result;
         }
 
-        public Task<List<LeadComparisonDto>> ListDuplicateLeadsByProjectIdsAsync(List<int> projectIds, DateTime? startDate, DateTime? endDate)
+        public async Task<List<PendingDuplicateDto>> GetPendingDuplicatesForCurrentUserAsync()
         {
-            throw new NotImplementedException();
+            var currentUser = await _employeeService.GetCurrentUserAsync();
+            var cacheKey = $"PendingDup_{currentUser.Id}_v{_cacheVersionManager.GetVersion(CacheGroups.DuplicateLeads)}";
+            if(!_cache.TryGetValue(cacheKey, out List<PendingDuplicateDto>? pendingDuplicates) && pendingDuplicates!= null)
+            {
+                pendingDuplicates = await _duplicateService.GetPendingDuplicatesForCurrentUserAsync();
+                _cache.Set(cacheKey, pendingDuplicates, TimeSpan.FromMinutes(5));
+            }
+            return pendingDuplicates;
         }
 
-        public Task ReviewDuplicateLead(int duplicateLeadId, DuplicateAction action, string NewSalesRepId, int? channelId = null)
+        public async Task<List<LeadComparisonDto>> ListDuplicateLeadsByProjectIdsAsync(List<int> projectIds, DateTime? startDate, DateTime? endDate)
         {
-            throw new NotImplementedException();
+            var cacheKey = $"LeadComparison_{string.Join("_", projectIds)}_v{_cacheVersionManager.GetVersion(CacheGroups.DuplicateLeads)}";
+            if(!_cache.TryGetValue(cacheKey, out List<LeadComparisonDto>? leadComparisons))
+            {
+                leadComparisons = await _duplicateService.ListDuplicateLeadsByProjectIdsAsync(projectIds, startDate, endDate);
+                _cache.Set(cacheKey, leadComparisons, TimeSpan.FromMinutes(5));
+            }
+            return leadComparisons;
+        }
+
+        public async Task ReviewDuplicateLead(int duplicateLeadId, DuplicateAction action, string NewSalesRepId, int? channelId = null)
+        {
+            await _duplicateService.ReviewDuplicateLead(duplicateLeadId, action, NewSalesRepId, channelId);
+            _cacheVersionManager.Invalidate(CacheGroups.DuplicateLeads);
+        }
         }
     }
 }

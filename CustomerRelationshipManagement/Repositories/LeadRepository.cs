@@ -50,10 +50,6 @@ namespace CustomerRelationshipManagement.Repositories
                 .Include(l => l.LeadGroups)
                 .Include(l => l.ProjectLeads)
                     .ThenInclude(pl => pl.Project)
-                .Include(l => l.Comments)
-                    .ThenInclude(c => c.Employee)
-                .Include(l => l.LeadDuplicates)
-                    .ThenInclude(ld => ld.AttemptedByEmployee)
                 .AsSplitQuery();
         }
 
@@ -136,14 +132,14 @@ namespace CustomerRelationshipManagement.Repositories
 
         public async Task<List<Lead>> GetLeadsForSalesRep(string userId)
         {
-            return await dbContext.Leads
+            return await BuildLeadsWithDetailsQuery()
                 .Where(l => l.EmployeeId == userId)
                 .ToListAsync();
         }
 
         public async Task<List<Lead>> GetLeadsForTeamLeader(List<int> groupIds)
         {
-            return await dbContext.Leads
+            return await BuildLeadsWithDetailsQuery()
                 .Where(l => l.LeadGroups.Any(lg => groupIds.Contains(lg.GroupId ?? 0)))
                 .ToListAsync();
         }

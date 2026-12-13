@@ -350,6 +350,15 @@ export const CRM_API = {
     return this.getLeadById(id);
   },
 
+  async getCommentsByLeadId(leadId) {
+    const data = await apiRequest(`/comments/lead/${leadId}`);
+    return (data || []).map((c) => ({
+      ...c,
+      comment: c.text || c.comment || '',
+      author: c.employeeName || c.author || 'المستخدم',
+    }));
+  },
+
   async addComment(leadId, commentText) {
     const user = this.getCurrentUser();
     return apiRequest('/comments', {

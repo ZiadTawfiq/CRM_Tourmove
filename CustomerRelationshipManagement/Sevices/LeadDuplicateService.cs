@@ -1,4 +1,5 @@
 using CustomerRelationshipManagement.Dtos;
+using CustomerRelationshipManagement.Entities;
 using CustomerRelationshipManagement.LeadDuplicationHandler;
 using CustomerRelationshipManagement.Repositories;
 
@@ -33,10 +34,10 @@ namespace CustomerRelationshipManagement.Sevices
                 AttemptedTypeLead = attemptedLead?.TypeLead,
                 AttemptedAssignedEmployeeId = attemptedLead?.EmployeeId,
             };
-            var lead= await leadRepository.GetByIdAsync(leadId);
+            var lead = await leadRepository.GetByIdAsync(leadId);
             if (lead == null)
             {
-                throw new Exception("Lead not Found"); 
+                throw new Exception("Lead not Found");
             }
             var phoneNum = lead.PhoneNumber;
             var existingPending = await leadDuplicateRepository.GetPendingDuplicateAsync(user!.Id, phoneNum);
@@ -64,8 +65,8 @@ namespace CustomerRelationshipManagement.Sevices
         public async Task<List<PendingDuplicateDto>> GetPendingDuplicatesForCurrentUserAsync()
         {
             var currentUser = await employeeService.GetCurrentUserAsync();
-            if (currentUser.Role == CustomerRelationshipManagement.Entities.Role.SalesRep ||
-                currentUser.Role == CustomerRelationshipManagement.Entities.Role.Marketer)
+            if (currentUser.Role == Role.SalesRep ||
+                currentUser.Role == Role.Marketer)
             {
                 return new List<PendingDuplicateDto>();
             }
@@ -73,7 +74,7 @@ namespace CustomerRelationshipManagement.Sevices
             var allDuplicates = await leadDuplicateRepository.GetAllDuplicatesWithDetailsAsync();
             IEnumerable<LeadDuplicate> visibleDuplicates = allDuplicates;
 
-            if (currentUser.Role == CustomerRelationshipManagement.Entities.Role.TeamLeader)
+            if (currentUser.Role == Role.TeamLeader)
             {
                 var groups = await groupRepository.GetAllAsync();
                 var leaderGroups = groups
@@ -82,7 +83,7 @@ namespace CustomerRelationshipManagement.Sevices
                 var leaderGroupIds = leaderGroups.Select(g => g.Id).ToHashSet();
 
                 visibleDuplicates = allDuplicates.Where(d =>
-                    d.AttemptedByEmployee?.Role != CustomerRelationshipManagement.Entities.Role.Marketer &&
+                    d.AttemptedByEmployee?.Role != Role.Marketer &&
                     d.Lead != null &&
                     d.Lead.LeadGroups.Any(lg => lg.GroupId.HasValue && leaderGroupIds.Contains(lg.GroupId.Value)));
             }

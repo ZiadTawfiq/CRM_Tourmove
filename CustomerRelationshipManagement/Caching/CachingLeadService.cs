@@ -9,25 +9,27 @@ namespace CustomerRelationshipManagement.Caching
     {
         private readonly ILeadService _inner;
         private readonly IMemoryCache _cache;
-        private readonly ICacheVersionManager cacheVersionManager;
-        public CachingLeadService(ILeadService inner, IMemoryCache cache, ICacheVersionManager cacheVersionManager)
+        private readonly ICacheVersionManager _cacheVersionManager;
+        private readonly IEmployeeService _employeeService;
+        public CachingLeadService(ILeadService inner, IMemoryCache cache, ICacheVersionManager cacheVersionManager , IEmployeeService employeeService)
         {
             _inner = inner;
             _cache = cache;
-            this.cacheVersionManager = cacheVersionManager;
+            _cacheVersionManager = cacheVersionManager;
+            _employeeService = employeeService;
         }
 
         public async Task AssignLeadsToSalesRep(List<int> leadIds, string salesRepId)
         {   // No need to cache this method, as it modifies the state of the leads and should be executed directly on the underlying service.
             await _inner.AssignLeadsToSalesRep(leadIds, salesRepId);
-
+            _cacheVersionManager.Invalidate(CacheGroups.Leads);
         }
 
         public async Task<LeadDto> CreateAsync(CreateLeadDto createLeadDto, int groupId)
         {
             // no need to cache this method, as it modifies the state of the leads and should be executed directly on the underlying service.
             var lead = await _inner.CreateAsync(createLeadDto, groupId);
-            cacheVersionManager.Invalidate(CacheGroups.Leads);
+            _cacheVersionManager.Invalidate(CacheGroups.Leads);
             return lead;
         }
 
@@ -35,13 +37,13 @@ namespace CustomerRelationshipManagement.Caching
         {
 
             await _inner.DeleteAsync(id);
-            cacheVersionManager.Invalidate(CacheGroups.Leads);
+            _cacheVersionManager.Invalidate(CacheGroups.Leads);
 
         }
 
         public async Task<List<LeadDto>> FilterLeads(LeadFilterDto filterDto)
         {
-            var cache_key = $"filter_{GenerateFilterCacheKey(filterDto)}_v{cacheVersionManager.GetVersion(CacheGroups.Leads)}"; // Create a unique cache key based on the filter criteria
+            var cache_key = $"filter_{GenerateFilterCacheKey(filterDto)}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}"; // Create a unique cache key based on the filter criteria
             if (_cache.TryGetValue(cache_key, out List<LeadDto>? cachedLeads) && cachedLeads != null)
             {
                 return cachedLeads;
@@ -54,7 +56,7 @@ namespace CustomerRelationshipManagement.Caching
 
         public async Task<IEnumerable<LeadDto>> GetAllAsync()
         {
-            var cache_key = $"all_leads_v{cacheVersionManager.GetVersion(CacheGroups.Leads)}"; // Create a unique
+            var cache_key = $"all_leads_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}"; // Create a unique
             if (!_cache.TryGetValue(cache_key, out IEnumerable<LeadDto>?cachedLeads) || cachedLeads == null)
             {
                 cachedLeads = await _inner.GetAllAsync();
@@ -66,7 +68,7 @@ namespace CustomerRelationshipManagement.Caching
         public async Task<LeadDto?> GetByIdAsync(int id)
         {
           
-            var cache_key = $"lead_{id}_v{cacheVersionManager.GetVersion(CacheGroups.Leads)}";
+            var cache_key = $"lead_{id}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}";
             if(!_cache.TryGetValue(cache_key, out LeadDto? cachedLead))
             {
 
@@ -82,9 +84,9 @@ namespace CustomerRelationshipManagement.Caching
             throw new NotImplementedException();
         }
 
-        public Task<bool> GetLeadsForSalesRep(string phoneNumber)
+        public async Task<bool> GetLeadsForSalesRep(string phoneNumber)
         {
-            var cacheKey = $"LeadsForSalesRep_{phoneNumber}";
+              throw new NotImplementedException();
         }
 
         public Task SaveChangesAsync()
@@ -108,20 +110,21 @@ namespace CustomerRelationshipManagement.Caching
 
         public async Task UpdateAsync(UpdateLeadDto updateLeadDto)
         {
-            var cacheKey = $"lead{updateLeadDto.Id}";
+            var cacheKey = $"lead_{updateLeadDto.Id}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}";
 
             await _inner.UpdateAsync(updateLeadDto);
 
-            _cache.Remove(cacheKey); 
+            _cacheVersionManager.Invalidate(CacheGroups.Leads);
         }
 
         public async Task UpdateLeadStatus(int leadId, Status status, CreateCommentDto notes)
         {
-            var cacheKey = $"lead{leadId}";
+            var cacheKey = $"lead_{leadId}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}";
 
             await _inner.UpdateLeadStatus(leadId, status, notes); 
 
-            _cache.Remove(cacheKey);
+            _cacheVersionManager.Invalidate(CacheGroups.Leads);
+
         }
 
         private string GenerateFilterCacheKey(LeadFilterDto filter)
@@ -140,6 +143,36 @@ namespace CustomerRelationshipManagement.Caching
             );
 
             return filterKey;
+        }
+
+        public async Task<List<LeadDto>> GetLeadsForSalesRep()
+        {
+            var user = await _employeeService.GetCurrentUserAsync();
+
+            var cacheKey = $"LeadsForSalesRep_{user.Id}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}";
+            if (_cache.TryGetValue(cacheKey, out List<LeadDto>? leads) && leads != null )
+            {
+                return leads;
+            }
+
+            leads = await _inner.GetLeadsForSalesRep();
+            _cache.Set(cacheKey, leads, TimeSpan.FromMinutes(5));
+            return leads;
+        }
+
+        public async Task<List<LeadDto>> GetLeadsForTeamLeader()
+        {
+            var user = await _employeeService.GetCurrentUserAsync();
+            var cacheKey = $"LeadsForTeamLeader_{user.Id}_v{_cacheVersionManager.GetVersion(CacheGroups.Leads)}";
+            if (_cache.TryGetValue(cacheKey, out List<LeadDto>? leads) && leads != null)
+            {
+                return leads;
+            }  
+            leads = await _inner.GetLeadsForTeamLeader();
+            _cache.Set(cacheKey, leads, TimeSpan.FromMinutes(5));
+            return leads;
+
+
         }
     }
 }

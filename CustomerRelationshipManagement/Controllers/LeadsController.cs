@@ -12,12 +12,14 @@ namespace CustomerRelationshipManagement.Controllers
     public class LeadsController(ILeadService leadService) : ControllerBase
     {
         [HttpGet]
+        [Authorize(Roles ="Admin")]
         public async Task<ActionResult<IEnumerable<LeadDto>>> GetAll()
         {
             return Ok(await leadService.GetAllAsync());
         }
 
         [HttpGet("{id:int}")]
+        [Authorize(Roles = "Admin,TeamLeader")]
         public async Task<ActionResult<LeadDto>> GetById(int id)
         {
             var lead = await leadService.GetByIdAsync(id);
@@ -68,6 +70,7 @@ namespace CustomerRelationshipManagement.Controllers
         }
 
         [HttpPost("duplicates-by-project")]
+        [Authorize(Roles = "Admin,TeamLeader")]
         public async Task<ActionResult<List<LeadComparisonDto>>> GetDuplicatesByProject(
             [FromBody] List<int> projectIds,
             [FromQuery] DateTime? startDate,
@@ -82,5 +85,20 @@ namespace CustomerRelationshipManagement.Controllers
             await leadService.UpdateLeadStatus(leadId, status, notes);
             return NoContent();
         }
+        [HttpGet]
+        [Authorize(Roles = "SalesRep")]
+        [Route("for-sales-rep")]
+        public async Task<ActionResult<List<LeadDto>>> GetLeadsForSalesRep()
+        {
+            return Ok(await leadService.GetLeadsForSalesRep());
+        }
+        [HttpGet]
+        [Authorize(Roles = "TeamLeader")]
+        [Route("for-team-leader")]
+        public async Task<ActionResult<List<LeadDto>>> GetLeadsForTeamLeader()
+        {
+            return Ok(await leadService.GetLeadsForTeamLeader());
+        }
+
     }
 }

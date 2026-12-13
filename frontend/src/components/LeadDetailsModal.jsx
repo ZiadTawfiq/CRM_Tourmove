@@ -41,6 +41,7 @@ export default function LeadDetailsModal({
   const [selectedProject, setSelectedProject] = useState(lead.projectId || '');
   const [leadBudget, setLeadBudget] = useState(lead.budget || '');
   const [historyItems, setHistoryItems] = useState([]);
+  const [commentsList, setCommentsList] = useState(lead.comments || []);
 
   useEffect(() => {
     let active = true;
@@ -52,8 +53,15 @@ export default function LeadDetailsModal({
       .catch(() => {
         if (active) setHistoryItems([]);
       });
+    CRM_API.getCommentsByLeadId(lead.id)
+      .then((items) => {
+        if (active) setCommentsList(items || []);
+      })
+      .catch(() => {
+        if (active) setCommentsList(lead.comments || []);
+      });
     return () => { active = false; };
-  }, [lead?.id, lead?.status, lead?.employeeId, lead?.updated, lead?.assigned]);
+  }, [lead?.id, lead?.status, lead?.employeeId, lead?.updated, lead?.assigned, lead?.comments?.length]);
 
   const statusMeta = STATUS_META[lead.status] || STATUS_META[STATUS.FreshLead];
   const typeMeta = TYPE_LEAD_META[lead.typeLead];
@@ -89,11 +97,18 @@ export default function LeadDetailsModal({
     });
   };
 
-  const handleCommentSubmit = (e) => {
+  const handleCommentSubmit = async (e) => {
     e.preventDefault();
     if (!commentText.trim()) return;
-    onAddComment(lead.id, commentText.trim(), 'خالد توفيق (المستخدم)');
+    const text = commentText.trim();
     setCommentText('');
+    await onAddComment(lead.id, text, 'خالد توفيق (المستخدم)');
+    try {
+      const latestComments = await CRM_API.getCommentsByLeadId(lead.id);
+      setCommentsList(latestComments || []);
+    } catch {
+      // Fallback handled by parent refresh
+    }
   };
 
   // Build Timeline Log from lead events & backend LeadHistory
@@ -101,7 +116,7 @@ export default function LeadDetailsModal({
 
   const tabs = [
     { id: 'info', label: 'البيانات', labelEn: '(Lead Info)' },
-    { id: 'comments', label: 'التعليقات', labelEn: '(Comments)', count: (lead.comments || []).length },
+    { id: 'comments', label: 'التعليقات', labelEn: '(Comments)', count: commentsList.length },
     { id: 'timeline', label: 'سجل النشاط', labelEn: '(Timeline Log)', count: timelineEvents.length },
   ];
 
@@ -502,13 +517,13 @@ export default function LeadDetailsModal({
                 </button>
               </form>
 
-              {(lead.comments || []).length === 0 ? (
+              {commentsList.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
                   لا توجد تعليقات حتى الآن.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {[...(lead.comments || [])]
+                  {[...commentsList]
                     .sort((a, b) => new Date(b.createdAt || b.created || 0) - new Date(a.createdAt || a.created || 0))
                     .map((c, idx) => {
                       const commentDate = c.createdAt || c.created;
