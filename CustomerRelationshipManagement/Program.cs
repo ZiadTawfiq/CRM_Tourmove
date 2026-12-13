@@ -111,9 +111,8 @@ builder.Services.AddSingleton<
     CacheVersionManager
 >();
 
-//builder.Services.Decorate<ILeadService, CachingLeadService>();
-
-
+builder.Services.Decorate<ILeadService, CachingLeadService>();
+builder.Services.Decorate<IleadDuplicateService, CachingLeadDuplicateService>();
 // Configure JWT settings
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
 var jwtSettings = builder.Configuration

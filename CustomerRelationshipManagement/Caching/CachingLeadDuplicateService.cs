@@ -1,7 +1,6 @@
 ﻿using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Sevices;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.IdentityModel.Tokens;
 
 namespace CustomerRelationshipManagement.Caching
 {
@@ -59,5 +58,6 @@ namespace CustomerRelationshipManagement.Caching
             _cacheVersionManager.Invalidate(CacheGroups.DuplicateLeads);
         }
         }
+
     }
-}
+
