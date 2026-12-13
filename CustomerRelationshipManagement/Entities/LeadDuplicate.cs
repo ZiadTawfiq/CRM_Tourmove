@@ -1,4 +1,4 @@
-﻿using CustomerRelationshipManagement.Entities;
+using CustomerRelationshipManagement.Entities;
 
 public class LeadDuplicate
 {
@@ -19,6 +19,15 @@ public class LeadDuplicate
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DuplicateStatus Status { get; set; }
+
+    // بيانات المحاولة اللي حاول الشخص التاني يضيفها
+    public string? AttemptedName { get; set; }
+    public string? AttemptedPhoneNumber { get; set; }
+    public int? AttemptedProjectId { get; set; }
+    public int? AttemptedChannelId { get; set; }
+    public decimal? AttemptedBudget { get; set; }
+    public TypeLead? AttemptedTypeLead { get; set; }
+    public string? AttemptedAssignedEmployeeId { get; set; }
 }
 
 public enum DuplicateStatus

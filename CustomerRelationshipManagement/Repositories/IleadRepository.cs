@@ -15,6 +15,7 @@ namespace CustomerRelationshipManagement.Repositories
         Task<Lead?> GetLeadByPhoneNumberAndGroupId(string phoneNumber, int groupId);
         Task<List<Comment>> GetCommentsForLead(int leadId);
         IQueryable<Lead> GetLeadsQuery();
+        Task<List<Lead>> GetCampaignLeadsAsync();
 
     }
 }

@@ -10,12 +10,13 @@ namespace CustomerRelationshipManagement.Sevices
         Task<LeadDto> CreateAsync(CreateLeadDto createLeadDto , int groupId);
         Task UpdateAsync(UpdateLeadDto updateLeadDto);
         Task DeleteAsync(int id);
-        Task AssignLeadsToSalesRep(List<int> leadIds, int salesRepId);
+        Task AssignLeadsToSalesRep(List<int> leadIds, string salesRepId);
         Task<List<LeadDto>> FilterLeads(LeadFilterDto filterDto);
         Task<List<LeadDto>> SearchByPhoneNumber(string phoneNumber);
         Task<List<LeadComparisonDto>> GetLeadsThatSalesTriedToDublicateByProject(List<int> ProjectIds ,DateTime? startDate, DateTime? endDate);
         Task UpdateLeadStatus(int leadId , Status status, CreateCommentDto notes);
         Task SaveChangesAsync(); 
+        Task<bool> GetLeadsForSalesRep(string phoneNumber);
 
     }
 }

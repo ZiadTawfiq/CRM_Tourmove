@@ -32,12 +32,16 @@ namespace CustomerRelationshipManagement.Repositories
 
         public async Task<IEnumerable<Project>> GetAllAsync()
         {
-            return await dbContext.Projects.ToListAsync();
+            return await dbContext.Projects
+                .Include(p => p.Group)
+                .ToListAsync();
         }
 
         public async Task<Project?> GetByIdAsync(int id)
         {
-            var project = await dbContext.Projects.FirstOrDefaultAsync(_ => _.Id == id);
+            var project = await dbContext.Projects
+                .Include(p => p.Group)
+                .FirstOrDefaultAsync(_ => _.Id == id);
             if (project is null)
             {
                 throw new KeyNotFoundException($"Project with id {id} not found");
@@ -51,6 +55,25 @@ namespace CustomerRelationshipManagement.Repositories
                 .Where(p => p.GroupId == groupId)
                 .ToListAsync();
             return projects;
+        }
+
+        public async Task<List<Employee>> GetEmployeesByProjectIdAsync(int projectId)
+        {
+            var project = await dbContext.Projects
+                .Include(p => p.Group)
+                .FirstOrDefaultAsync(p => p.Id == projectId);
+
+            if (project?.Group == null)
+                return new List<Employee>();
+
+            var memberIds = project.Group.EmployeesIds
+                .Concat(project.Group.TeamLeadersIds)
+                .Distinct()
+                .ToList();
+
+            return await dbContext.Users
+                .Where(e => memberIds.Contains(e.Id) || e.GroupId == project.GroupId)
+                .ToListAsync();
         }
 
         public async Task UpdateAsync(UpdateProjectDto updateProjectDto)

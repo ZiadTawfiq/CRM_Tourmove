@@ -26,7 +26,7 @@ namespace CustomerRelationshipManagement.Repositories
 
         public async Task<IEnumerable<Channel>> GetAllAsync()
         {
-            return await dbContext.Channels.In.ToListAsync();
+            return await dbContext.Channels.ToListAsync();
         }
 
         public async Task<Channel?> GetByIdAsync(int id)
@@ -48,6 +48,7 @@ namespace CustomerRelationshipManagement.Repositories
             }
 
             existingChannel.Name = updateChannelDto.Name;
+            existingChannel.IsCampaign = updateChannelDto.IsCampaign;
 
             await dbContext.SaveChangesAsync();
         }

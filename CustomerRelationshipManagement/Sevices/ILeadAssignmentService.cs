@@ -2,6 +2,6 @@
 {
     public interface ILeadAssignmentService
     {
-        Task Assign(List<int> leads, int salesRepId);
+        Task Assign(List<int> leads, string salesRepId);
     }
 }

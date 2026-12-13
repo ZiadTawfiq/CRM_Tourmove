@@ -7,6 +7,7 @@
         public List<Project> Projects { get; set; } = new List<Project>();
         public ICollection<LeadGroup> LeadGroups { get; set; }
                 = new List<LeadGroup>();
-        public List<Employee> Employees { get; set; } = new List<Employee>(); 
+        public List<string> EmployeesIds { get; set; } = new List<string>(); 
+        public List<string>TeamLeadersIds { get; set; } = new List<string>();
     }
 }

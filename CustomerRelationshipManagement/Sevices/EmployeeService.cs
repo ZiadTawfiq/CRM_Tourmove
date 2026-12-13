@@ -40,9 +40,19 @@ namespace CustomerRelationshipManagement.Sevices
         {
             var employee = new Employee
             {
+                UserName = createEmployeeDto.Email,
                 Email = createEmployeeDto.Email,
                 Name = createEmployeeDto.FullName,
             };
+            foreach (var teamLeaderId in createEmployeeDto.TeamLeaderIds)
+            {
+                var teamLeader = await userManager.FindByIdAsync(teamLeaderId);
+                if (teamLeader is null)
+                {
+                    throw new KeyNotFoundException($"Team Leader with id {teamLeaderId} not found");
+                }
+                employee.TeamLeaderIds.Add(teamLeaderId);
+            }
             var CreateResult = await userManager.CreateAsync(employee, createEmployeeDto.Password);
             var roleName = createEmployeeDto.Role.ToString();
             var roleExists = await roleManager.RoleExistsAsync(roleName);

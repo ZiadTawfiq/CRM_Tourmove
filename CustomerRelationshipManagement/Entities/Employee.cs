@@ -12,5 +12,7 @@ namespace CustomerRelationshipManagement.Entities
         public int? GroupId { get; set; }
         public Group? Group { get; set; }
         public List<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+        public Role Role { get; set; }
+        public List<string> TeamLeaderIds { get; set; } = new List<string>();
     }
 }

@@ -11,6 +11,7 @@ namespace CustomerRelationshipManagement.Repositories
         Task<Project?> GetByIdAsync(int id);
         Task<IEnumerable<Project>> GetAllAsync();
         Task<IEnumerable<Project>> GetProjectsByGroupIdAsync(int groupId);
+        Task<List<Employee>> GetEmployeesByProjectIdAsync(int projectId);
         Task <bool> CheckExistenceProject(int projectId);
     }
 }

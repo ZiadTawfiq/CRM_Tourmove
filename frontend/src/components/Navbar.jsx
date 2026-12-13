@@ -5,10 +5,10 @@ import {
   Sun, 
   Moon, 
   Bell, 
-  User, 
-  Sparkles,
-  PhoneCall
+  LogOut,
+  Menu
 } from 'lucide-react';
+import { ROLE_LABELS } from '../types/crmConstants';
 
 export default function Navbar({ 
   searchQuery, 
@@ -16,29 +16,45 @@ export default function Navbar({
   onOpenCreateModal, 
   theme, 
   toggleTheme,
-  duplicateCount 
+  duplicateCount,
+  currentUser,
+  onLogout,
+  onOpenMobileMenu,
+  hideOnMobileLeads = false
 }) {
   return (
-    <header style={{
-      height: '70px',
+    <header className={`crm-navbar ${hideOnMobileLeads ? 'mobile-hide-leads-nav' : ''}`} style={{
+      height: '60px',
       backgroundColor: 'var(--bg-surface)',
       borderBottom: '1px solid var(--border-color)',
-      padding: '0 32px',
+      padding: '0 28px',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       position: 'sticky',
       top: 0,
       zIndex: 50,
-      boxShadow: 'var(--shadow-sm)'
     }}>
+      {/* Mobile Menu Button */}
+      {onOpenMobileMenu && (
+        <button
+          type="button"
+          className="mobile-menu-btn btn-icon"
+          onClick={onOpenMobileMenu}
+          title="القائمة"
+          style={{ width: '38px', height: '38px', borderRadius: '10px' }}
+        >
+          <Menu size={20} />
+        </button>
+      )}
+
       {/* Search Input */}
-      <div style={{ position: 'relative', width: '380px', maxWidth: '100%' }}>
+      <div className="crm-navbar-search" style={{ position: 'relative', width: '340px', maxWidth: '100%' }}>
         <Search 
-          size={18} 
+          size={16} 
           style={{ 
             position: 'absolute', 
-            right: '14px', 
+            right: '12px', 
             top: '50%', 
             transform: 'translateY(-50%)', 
             color: 'var(--text-muted)' 
@@ -47,18 +63,18 @@ export default function Navbar({
         <input
           id="global-search-input"
           type="text"
-          placeholder="بحث سريع برقم الهاتف أو اسم العميل..."
+          placeholder="بحث برقم الهاتف أو اسم العميل..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           style={{
             width: '100%',
-            padding: '10px 42px 10px 14px',
-            borderRadius: 'var(--radius-full)',
+            padding: '7px 36px 7px 12px',
+            borderRadius: 'var(--radius-md)',
             border: '1px solid var(--border-color)',
-            backgroundColor: 'var(--bg-app)',
+            backgroundColor: 'var(--bg-surface)',
             color: 'var(--text-primary)',
             fontFamily: 'inherit',
-            fontSize: '0.88rem',
+            fontSize: '0.84rem',
             outline: 'none',
             transition: 'var(--transition)'
           }}
@@ -74,7 +90,7 @@ export default function Navbar({
       </div>
 
       {/* Right Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <div className="crm-navbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
         {/* Create Lead Button */}
         <button
           id="btn-add-new-lead"
@@ -83,7 +99,7 @@ export default function Navbar({
           style={{ padding: '9px 18px', borderRadius: 'var(--radius-full)' }}
         >
           <Plus size={18} />
-          <span>إضافة عميل جديد</span>
+          <span className="crm-add-btn-text">إضافة عميل جديد</span>
         </button>
 
         {/* Theme Switcher */}
@@ -154,16 +170,32 @@ export default function Navbar({
             fontWeight: 700,
             fontSize: '0.85rem'
           }}>
-            خ
+            {(currentUser?.fullName || 'م').charAt(0)}
           </div>
-          <div style={{ textAlign: 'right', lineHeight: 1.2 }}>
+          <div className="crm-user-meta" style={{ textAlign: 'right', lineHeight: 1.2 }}>
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              خالد توفيق
+              {currentUser?.fullName || 'مستخدم النظام'}
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--primary)', fontWeight: 600 }}>
-              مدير النظام (Admin)
+              {ROLE_LABELS[currentUser?.role] || 'عضو فريق'}
             </div>
           </div>
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              title="تسجيل الخروج"
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#ef4444',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                padding: '4px',
+              }}
+            >
+              <LogOut size={16} />
+            </button>
+          )}
         </div>
       </div>
     </header>

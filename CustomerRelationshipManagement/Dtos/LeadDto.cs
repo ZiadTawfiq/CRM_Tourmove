@@ -21,6 +21,9 @@ namespace CustomerRelationshipManagement.Dtos
         public DateTime Created { get; set; }
         public DateTime Updated { get; set; }
         public DateTime? Assigned { get; set; }
+        public bool IsDuplicated { get; set; }
+        public string? DuplicateAttemptedByRole { get; set; }
+        public string? DuplicateAttemptedById { get; set; }
         public List<CommentDto>? Comments { get; set; }
         public IEnumerable<LeadGroup> LeadGroups { get; internal set; }
     }

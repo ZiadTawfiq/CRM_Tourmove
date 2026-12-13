@@ -1,402 +1,638 @@
-import { STATUS, TYPE_LEAD } from '../types/crmConstants';
+import { STATUS, TYPE_LEAD, ROLES } from '../types/crmConstants';
 
-const STORAGE_KEY_LEADS = 'tourmove_crm_leads_v1';
-const STORAGE_KEY_PROJECTS = 'tourmove_crm_projects_v1';
-const STORAGE_KEY_CHANNELS = 'tourmove_crm_channels_v1';
-const STORAGE_KEY_EMPLOYEES = 'tourmove_crm_employees_v1';
-const STORAGE_KEY_CONFIG = 'tourmove_crm_config_v1';
+const API_BASE =
+  localStorage.getItem('tourmove_api_base') ||
+  import.meta.env.VITE_API_BASE ||
+  'http://localhost:5207/api';
+const STORAGE_KEY_AUTH = 'tourmove_crm_auth_v2';
+localStorage.removeItem('tourmove_crm_auth_v1');
 
-const defaultProjects = [
-  { id: 1, name: 'كمبوند بالم هيلز التجمع - Palm Hills New Cairo', location: 'القاهرة الجديدة', startingPrice: 6500000 },
-  { id: 2, name: 'زد إيست التجمع الخامس - Zed East', location: 'التجمع الخامس', startingPrice: 8200000 },
-  { id: 3, name: 'ماونتن فيو أي سيتي - Mountain View iCity', location: 'التجمع الخامس', startingPrice: 5400000 },
-  { id: 4, name: 'سول تاون فيلا - Soul Town Luxury Villas', location: 'الشيخ زايد', startingPrice: 12500000 },
-  { id: 5, name: 'أبراج العلمين الشاطئية - North Coast Towers', location: 'الساحل الشمالي', startingPrice: 9800000 },
-];
+const ROLE_STR_TO_NUM = {
+  Admin: ROLES.Admin,
+  SalesRep: ROLES.SalesRep,
+  TeamLeader: ROLES.TeamLeader,
+  Marketer: ROLES.Marketer,
+};
 
-const defaultChannels = [
-  { id: 1, name: 'إعلانات فيسبوك (Facebook Ads)' },
-  { id: 2, name: 'إعلانات جوجل (Google Search & Ads)' },
-  { id: 3, name: 'توصية وترشيح (Referral)' },
-  { id: 4, name: 'زيارة المعرض / المقر (Walk-in)' },
-  { id: 5, name: 'الموقع الإلكتروني (Web Form)' },
-  { id: 6, name: 'إنستجرام وريلز (Instagram)' },
-];
+const STATUS_STR_TO_NUM = {
+  FreshLead: STATUS.FreshLead,
+  FollowUp: STATUS.FollowUp,
+  Cancellation: STATUS.Cancellation,
+  Reservation: STATUS.Reservation,
+  Orientation: STATUS.Orientation,
+};
 
-const defaultEmployees = [
-  { id: 'emp-101', name: 'أحمد ممدوح', email: 'ahmed@tourmove.com', role: 2, phone: '+201011223344', activeLeads: 8 },
-  { id: 'emp-102', name: 'سارة عبد الرحمن', email: 'sara@tourmove.com', role: 2, phone: '+201022334455', activeLeads: 12 },
-  { id: 'emp-103', name: 'عمر الشناوي', email: 'omar@tourmove.com', role: 3, phone: '+201033445566', activeLeads: 5 },
-  { id: 'emp-104', name: 'نورهان طارق', email: 'nourhan@tourmove.com', role: 4, phone: '+201044556677', activeLeads: 0 },
-  { id: 'emp-100', name: 'خالد توفيق (مدير)', email: 'khaled@tourmove.com', role: 1, phone: '+201099887766', activeLeads: 2 },
-];
+const STATUS_NUM_TO_STR = {
+  [STATUS.FreshLead]: 'FreshLead',
+  [STATUS.FollowUp]: 'FollowUp',
+  [STATUS.Cancellation]: 'Cancellation',
+  [STATUS.Reservation]: 'Reservation',
+  [STATUS.Orientation]: 'Orientation',
+};
 
-const defaultLeads = [
-  {
-    id: 1001,
-    name: 'م. طارق كمال المنشاوي',
-    phoneNumber: '01001234567',
-    projectId: 1,
-    projectName: 'كمبوند بالم هيلز التجمع - Palm Hills New Cairo',
-    employeeId: 'emp-101',
-    employeeName: 'أحمد ممدوح',
-    channelId: 1,
-    channelName: 'إعلانات فيسبوك (Facebook Ads)',
-    budget: 7500000,
-    status: STATUS.FreshLead,
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 2).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 2).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 1).toISOString(),
-    comments: [
-      { id: 1, comment: 'سجل اهتمامه عبر نموذج الفيسبوك يطلب وحدة 3 غرف نوم.', createdAt: new Date(Date.now() - 3600000 * 2).toISOString(), author: 'System' }
-    ]
-  },
-  {
-    id: 1002,
-    name: 'د. منى عبد العزيز العوضي',
-    phoneNumber: '01123456789',
-    projectId: 2,
-    projectName: 'زد إيست التجمع الخامس - Zed East',
-    employeeId: 'emp-102',
-    employeeName: 'سارة عبد الرحمن',
-    channelId: 2,
-    channelName: 'إعلانات جوجل (Google Search & Ads)',
-    budget: 9500000,
-    status: STATUS.FollowUp,
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 24).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 4).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 20).toISOString(),
-    comments: [
-      { id: 1, comment: 'تم الاتصال بالعميلة، مهتمة جداً بزد إيست وتريد خطة سداد على 8 سنوات.', createdAt: new Date(Date.now() - 3600000 * 18).toISOString(), author: 'سارة عبد الرحمن' },
-      { id: 2, comment: 'تم إرسال البروشور وعروض الأسعار على الواتساب، وبانتظار ردها لموعد المعاينة.', createdAt: new Date(Date.now() - 3600000 * 4).toISOString(), author: 'سارة عبد الرحمن' }
-    ]
-  },
-  {
-    id: 1003,
-    name: 'أ/ شريف حسام الدين',
-    phoneNumber: '01234567890',
-    projectId: 3,
-    projectName: 'ماونتن فيو أي سيتي - Mountain View iCity',
-    employeeId: 'emp-101',
-    employeeName: 'أحمد ممدوح',
-    channelId: 3,
-    channelName: 'توصية وترشيح (Referral)',
-    budget: 6200000,
-    status: STATUS.Orientation,
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 48).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 8).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 40).toISOString(),
-    orientationDate: new Date(Date.now() + 3600000 * 28).toISOString(),
-    comments: [
-      { id: 1, comment: 'توصية من عميل سابق، تم التنسيق مع العميل لزيارة مشروع ماونتن فيو يوم الخميس القادم.', createdAt: new Date(Date.now() - 3600000 * 8).toISOString(), author: 'أحمد ممدوح' }
-    ]
-  },
-  {
-    id: 1004,
-    name: 'م/ ياسمين فاروق المهدي',
-    phoneNumber: '01509876543',
-    projectId: 4,
-    projectName: 'سول تاون فيلا - Soul Town Luxury Villas',
-    employeeId: 'emp-102',
-    employeeName: 'سارة عبد الرحمن',
-    channelId: 5,
-    channelName: 'الموقع الإلكتروني (Web Form)',
-    budget: 14000000,
-    status: STATUS.Reservation,
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 120).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 12).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 110).toISOString(),
-    reservationDate: new Date(Date.now() - 3600000 * 12).toISOString(),
-    comments: [
-      { id: 1, comment: 'تم توقيع استمارة الحجز المبدئي وإيداع شيك الدفعة الأولى لدى الإدارة المالية.', createdAt: new Date(Date.now() - 3600000 * 12).toISOString(), author: 'سارة عبد الرحمن' }
-    ]
-  },
-  {
-    id: 1005,
-    name: 'أ/ كريم بدر السعيد',
-    phoneNumber: '01011122233',
-    projectId: 1,
-    projectName: 'كمبوند بالم هيلز التجمع - Palm Hills New Cairo',
-    employeeId: 'emp-101',
-    employeeName: 'أحمد ممدوح',
-    channelId: 6,
-    channelName: 'إنستجرام وريلز (Instagram)',
-    budget: 450000,
-    status: STATUS.FollowUp,
-    typeLead: TYPE_LEAD.Rent,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 30).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 14).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 28).toISOString(),
-    comments: [
-      { id: 1, comment: 'يبحث عن إيجار سنوي لوحدة مفروشة بالكامل.', createdAt: new Date(Date.now() - 3600000 * 14).toISOString(), author: 'أحمد ممدوح' }
-    ]
-  },
-  {
-    id: 1006,
-    name: 'حازم الدسوقي',
-    phoneNumber: '01001234567', // Duplicate phone for demo!
-    projectId: 5,
-    projectName: 'أبراج العلمين الشاطئية - North Coast Towers',
-    employeeId: 'emp-103',
-    employeeName: 'عمر الشناوي',
-    channelId: 4,
-    channelName: 'زيارة المعرض / المقر (Walk-in)',
-    budget: 10500000,
-    status: STATUS.FreshLead,
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: true, // Marked duplicate!
-    created: new Date(Date.now() - 3600000 * 6).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 6).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 5).toISOString(),
-    comments: [
-      { id: 1, comment: 'تنبيه: تم رصد رقم هاتف مكرر مسجل مسبقاً لدى العميل م. طارق كمال المنشاوي.', createdAt: new Date(Date.now() - 3600000 * 6).toISOString(), author: 'نظام الحماية من التكرار' }
-    ]
-  },
-  {
-    id: 1007,
-    name: 'أ/ ماجد حسني ناصف',
-    phoneNumber: '01287654321',
-    projectId: 3,
-    projectName: 'ماونتن فيو أي سيتي - Mountain View iCity',
-    employeeId: 'emp-101',
-    employeeName: 'أحمد ممدوح',
-    channelId: 1,
-    channelName: 'إعلانات فيسبوك (Facebook Ads)',
-    budget: 5000000,
-    status: STATUS.Cancellation,
-    cancellationReasonId: 1,
-    cancellationReason: 'الميزانية غير ملائمة (Budget Out of Range)',
-    cancellationDate: new Date(Date.now() - 3600000 * 18).toISOString(),
-    typeLead: TYPE_LEAD.Sale,
-    isDuplicated: false,
-    created: new Date(Date.now() - 3600000 * 70).toISOString(),
-    updated: new Date(Date.now() - 3600000 * 18).toISOString(),
-    assigned: new Date(Date.now() - 3600000 * 65).toISOString(),
-    comments: [
-      { id: 1, comment: 'العميل أفاد بأن الأسعار الحالية تتجاوز ميزانيته، تم تحويله للإلغاء مع إمكانية إعادة التواصل عند توفر مشاريع بديلة.', createdAt: new Date(Date.now() - 3600000 * 18).toISOString(), author: 'أحمد ممدوح' }
-    ]
-  }
-];
+const TYPE_STR_TO_NUM = {
+  Rent: TYPE_LEAD.Rent,
+  Sale: TYPE_LEAD.Sale,
+};
 
-// Local storage init
-function initStorage() {
-  if (!localStorage.getItem(STORAGE_KEY_LEADS)) {
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(defaultLeads));
-  }
-  if (!localStorage.getItem(STORAGE_KEY_PROJECTS)) {
-    localStorage.setItem(STORAGE_KEY_PROJECTS, JSON.stringify(defaultProjects));
-  }
-  if (!localStorage.getItem(STORAGE_KEY_CHANNELS)) {
-    localStorage.setItem(STORAGE_KEY_CHANNELS, JSON.stringify(defaultChannels));
-  }
-  if (!localStorage.getItem(STORAGE_KEY_EMPLOYEES)) {
-    localStorage.setItem(STORAGE_KEY_EMPLOYEES, JSON.stringify(defaultEmployees));
-  }
+const TYPE_NUM_TO_STR = {
+  [TYPE_LEAD.Rent]: 'Rent',
+  [TYPE_LEAD.Sale]: 'Sale',
+};
+
+function getAuthHeaders(extra = {}) {
+  const session = CRM_API.getCurrentUser();
+  return {
+    'Content-Type': 'application/json',
+    ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
+    ...extra,
+  };
 }
 
-initStorage();
+let refreshPromise = null;
+
+async function tryRefreshToken() {
+  if (refreshPromise) return refreshPromise;
+
+  const session = CRM_API.getCurrentUser();
+  if (!session?.refreshToken) return null;
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(session.refreshToken),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const updatedSession = {
+        ...session,
+        token: data.token,
+        refreshToken: data.refreshToken || session.refreshToken,
+        expiration: data.expiration,
+      };
+      localStorage.setItem(STORAGE_KEY_AUTH, JSON.stringify(updatedSession));
+      return updatedSession;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function apiRequest(path, options = {}, isRetry = false) {
+  // Proactively refresh access token if expired or expiring within 60 seconds
+  if (!isRetry) {
+    const session = CRM_API.getCurrentUser();
+    if (session?.expiration && session?.refreshToken) {
+      const expiresAt = new Date(session.expiration).getTime();
+      if (Date.now() >= expiresAt - 60000) {
+        await tryRefreshToken();
+      }
+    }
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: getAuthHeaders(options.headers || {}),
+  });
+
+  if (res.status === 401 && !isRetry) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed?.token) {
+      return apiRequest(path, options, true);
+    }
+  }
+
+  if (res.status === 204) return null;
+
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      localStorage.removeItem(STORAGE_KEY_AUTH);
+      window.dispatchEvent(new Event('crm-unauthorized'));
+      throw new Error('غير مصرح أو انتهت الجلسة، يرجى تسجيل الدخول.');
+    }
+    if (res.status === 403) {
+      throw new Error(data?.message || 'ليس لديك صلاحية لتنفيذ هذا الإجراء.');
+    }
+    const rawStr = typeof data === 'string' ? data.trim() : '';
+    const cleanText = rawStr && !rawStr.includes('at Microsoft.') && rawStr.length <= 220 ? rawStr : '';
+    const msg =
+      data?.message ||
+      data?.title ||
+      cleanText ||
+      `حدث خطأ أثناء تنفيذ العملية (${res.status}).`;
+    throw new Error(msg);
+  }
+
+  return data;
+}
+
+function normalizeRole(raw) {
+  if (typeof raw === 'number') return raw;
+  return ROLE_STR_TO_NUM[raw] || ROLES.SalesRep;
+}
+
+function normalizeLead(l) {
+  return {
+    ...l,
+    status: typeof l.status === 'string' ? (STATUS_STR_TO_NUM[l.status] || STATUS.FreshLead) : l.status,
+    typeLead: typeof l.typeLead === 'string' ? (TYPE_STR_TO_NUM[l.typeLead] || TYPE_LEAD.Sale) : l.typeLead,
+    projectName: l.projectNames?.[0] || l.projectName || '',
+    comments: (l.comments || []).map((c) => ({
+      ...c,
+      comment: c.text || c.comment || '',
+      author: c.employeeName || c.author || 'المستخدم',
+    })),
+  };
+}
+
+function normalizeEmployee(e) {
+  return {
+    ...e,
+    name: e.fullName || e.name || e.email,
+    role: normalizeRole(e.role),
+    teamLeaderIds: e.teamLeaderIds || [],
+  };
+}
+
+function normalizeGroup(g) {
+  return {
+    ...g,
+    teamLeadersIds: g.teamLeadersIds || [],
+    employeesIds: g.employeesIds || [],
+    projects: g.projects || [],
+  };
+}
 
 export const CRM_API = {
-  // Config
-  getConfig() {
-    const defaultConf = {
-      backendUrl: 'https://localhost:7001/api',
-      mode: 'mock', // 'mock' or 'live'
-    };
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_CONFIG);
-      return stored ? JSON.parse(stored) : defaultConf;
-    } catch {
-      return defaultConf;
+  // ---------------- AUTH ----------------
+  getCurrentUser() {
+    const data = localStorage.getItem(STORAGE_KEY_AUTH);
+    return data ? JSON.parse(data) : null;
+  },
+
+  async login({ email, password }) {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: (email || '').trim(), password }),
+    });
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+      }
+      throw new Error('تعذر الاتصال بالسيرفر أثناء تسجيل الدخول.');
     }
+
+    const data = await res.json();
+    const sessionUser = {
+      id: data.user?.id,
+      fullName: data.user?.fullName || email,
+      email: data.user?.email || email,
+      role: normalizeRole(data.user?.role),
+      token: data.token,
+      refreshToken: data.refreshToken,
+      expiration: data.expiration,
+    };
+    localStorage.setItem(STORAGE_KEY_AUTH, JSON.stringify(sessionUser));
+    return sessionUser;
   },
 
-  saveConfig(conf) {
-    localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(conf));
+  async registerEmployee({ fullName, email, password, role }) {
+    const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+    if (!strongRegex.test(password || '')) {
+      throw new Error('كلمة المرور ضعيفة: يجب أن لا تقل عن 8 أحرف وتحتوي على حرف كبير وحرف صغير ورقم ورمز خاص.');
+    }
+
+    const data = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+        role: Number(role),
+      }),
+    });
+    return normalizeEmployee(data.user || data);
   },
 
-  // Leads
+  async resetPassword({ oldPassword, newPassword, confirmPassword }) {
+    const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+    if (!strongRegex.test(newPassword || '')) {
+      throw new Error('كلمة المرور الجديدة ضعيفة: يجب أن لا تقل عن 8 أحرف وتحتوي على حرف كبير وحرف صغير ورقم ورمز خاص.');
+    }
+    if (newPassword !== confirmPassword) {
+      throw new Error('كلمة المرور الجديدة وتأكيدها غير متطابقين.');
+    }
+
+    await apiRequest('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        oldPassword,
+        newPassword,
+        confirmPassword,
+        token: '',
+      }),
+    });
+    return true;
+  },
+
+  logout() {
+    const session = this.getCurrentUser();
+    if (session?.refreshToken && session?.token) {
+      fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify(session.refreshToken),
+      }).catch(() => {});
+    }
+    localStorage.removeItem(STORAGE_KEY_AUTH);
+  },
+
+  // ---------------- LEADS ----------------
   async getLeads() {
-    const data = localStorage.getItem(STORAGE_KEY_LEADS);
-    return data ? JSON.parse(data) : [];
+    const data = await apiRequest('/leads');
+    return (data || []).map(normalizeLead);
   },
 
   async getLeadById(id) {
-    const leads = await this.getLeads();
-    return leads.find(l => l.id === Number(id)) || null;
+    const data = await apiRequest(`/leads/${id}`);
+    return data ? normalizeLead(data) : null;
   },
 
-  async createLead(newLeadData) {
-    const leads = await this.getLeads();
+  async createLead(leadData) {
     const projects = await this.getProjects();
-    const channels = await this.getChannels();
-    const employees = await this.getEmployees();
+    const selectedProj = projects.find((p) => p.id === Number(leadData.projectId));
+    const groupId = leadData.groupId || selectedProj?.groupId || 1;
 
-    // Check duplicate phone
-    const cleanPhone = (newLeadData.phoneNumber || '').trim().replace(/\s+/g, '');
-    const isDup = leads.some(l => (l.phoneNumber || '').trim().replace(/\s+/g, '') === cleanPhone);
-
-    const project = projects.find(p => p.id === Number(newLeadData.projectId));
-    const channel = channels.find(c => c.id === Number(newLeadData.channelId));
-    const employee = employees.find(e => e.id === newLeadData.employeeId);
-
-    const newLead = {
-      id: Date.now(),
-      name: newLeadData.name,
-      phoneNumber: cleanPhone,
-      projectId: Number(newLeadData.projectId),
-      projectName: project ? project.name : '',
-      channelId: newLeadData.channelId ? Number(newLeadData.channelId) : null,
-      channelName: channel ? channel.name : 'مباشر',
-      employeeId: newLeadData.employeeId || null,
-      employeeName: employee ? employee.name : 'غير مسند',
-      budget: Number(newLeadData.budget) || null,
-      status: Number(newLeadData.status) || STATUS.FreshLead,
-      typeLead: Number(newLeadData.typeLead) || TYPE_LEAD.Sale,
-      isDuplicated: isDup,
-      created: new Date().toISOString(),
-      updated: new Date().toISOString(),
-      assigned: newLeadData.employeeId ? new Date().toISOString() : null,
-      comments: [
-        {
-          id: Date.now(),
-          comment: isDup ? 'تم إنشاء العميل مع رصد تنبيه بوجود رقم هاتف مكرر سابقاً.' : 'تم تسجيل العميل بنجاح في النظام.',
-          createdAt: new Date().toISOString(),
-          author: 'System'
-        }
-      ]
+    const payload = {
+      name: leadData.name.trim(),
+      phoneNumber: leadData.phoneNumber.trim(),
+      projectId: Number(leadData.projectId),
+      employeeId: leadData.employeeId || null,
+      groupId: Number(groupId),
+      channelId: leadData.channelId ? Number(leadData.channelId) : null,
+      budget: leadData.budget ? Number(leadData.budget) : null,
+      status: STATUS_NUM_TO_STR[leadData.status] || 'FreshLead',
+      typeLead: TYPE_NUM_TO_STR[leadData.typeLead] || 'Rent',
     };
 
-    const updatedList = [newLead, ...leads];
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(updatedList));
-    return newLead;
+    const created = await apiRequest(`/leads?groupId=${Number(groupId)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return normalizeLead(created);
   },
 
   async updateLead(id, updateData) {
-    const leads = await this.getLeads();
-    const index = leads.findIndex(l => l.id === Number(id));
-    if (index === -1) return null;
+    const current = await this.getLeadById(id);
+    if (!current) return null;
 
-    const projects = await this.getProjects();
-    const channels = await this.getChannels();
-    const employees = await this.getEmployees();
+    const currentProjectId = current.projectId ? Number(current.projectId) : null;
+    const nextProjectId = updateData.projectId ? Number(updateData.projectId) : currentProjectId;
+    const projectChanged = Boolean(currentProjectId && nextProjectId && currentProjectId !== nextProjectId);
 
-    const existing = leads[index];
-    const project = updateData.projectId ? projects.find(p => p.id === Number(updateData.projectId)) : null;
-    const channel = updateData.channelId ? channels.find(c => c.id === Number(updateData.channelId)) : null;
-    const employee = updateData.employeeId ? employees.find(e => e.id === updateData.employeeId) : null;
+    const nextBudget =
+      updateData.budget === '' || updateData.budget === null
+        ? null
+        : updateData.budget !== undefined
+        ? Number(updateData.budget)
+        : current.budget ?? null;
 
-    const updated = {
-      ...existing,
-      ...updateData,
-      projectName: project ? project.name : existing.projectName,
-      channelName: channel ? channel.name : existing.channelName,
-      employeeName: employee ? employee.name : existing.employeeName,
-      updated: new Date().toISOString(),
-    };
-
-    leads[index] = updated;
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(leads));
-    return updated;
-  },
-
-  async updateLeadStatus(id, newStatus, cancellationReasonId = null, reasonText = '') {
-    const leads = await this.getLeads();
-    const index = leads.findIndex(l => l.id === Number(id));
-    if (index === -1) return null;
-
-    const lead = leads[index];
-    lead.status = Number(newStatus);
-    lead.updated = new Date().toISOString();
-
-    if (newStatus === STATUS.Cancellation) {
-      lead.cancellationReasonId = cancellationReasonId;
-      lead.cancellationReason = reasonText || 'تم الإلغاء';
-      lead.cancellationDate = new Date().toISOString();
-    } else if (newStatus === STATUS.Reservation) {
-      lead.reservationDate = new Date().toISOString();
-    } else if (newStatus === STATUS.Orientation) {
-      lead.orientationDate = new Date().toISOString();
-    }
-
-    lead.comments.unshift({
-      id: Date.now(),
-      comment: `تم تحديث حالة العميل إلى: ${reasonText || 'حالة جديدة'}`,
-      createdAt: new Date().toISOString(),
-      author: 'مدير النظام / المستخدم'
+    await apiRequest('/leads', {
+      method: 'PUT',
+      body: JSON.stringify({
+        id: Number(id),
+        name: updateData.name ?? current.name,
+        phoneNumber: updateData.phoneNumber ?? current.phoneNumber,
+        oldProjectId: projectChanged ? currentProjectId : null,
+        newProjectId: projectChanged ? nextProjectId : null,
+        employeeId: updateData.employeeId !== undefined ? (updateData.employeeId || null) : (current.employeeId || null),
+        channelId: updateData.channelId ? Number(updateData.channelId) : (current.channelId || null),
+        budget: nextBudget,
+        typeLead: TYPE_NUM_TO_STR[updateData.typeLead ?? current.typeLead] || 'Sale',
+      }),
     });
-
-    leads[index] = lead;
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(leads));
-    return lead;
+    return this.getLeadById(id);
   },
 
-  async addComment(leadId, commentText, author = 'المستخدم') {
-    const leads = await this.getLeads();
-    const index = leads.findIndex(l => l.id === Number(leadId));
-    if (index === -1) return null;
+  async updateLeadStatus(id, newStatus, _reasonId = null, reasonText = '') {
+    const statusStr = STATUS_NUM_TO_STR[Number(newStatus)] || 'FreshLead';
+    const user = this.getCurrentUser();
+    await apiRequest(`/leads/${id}/status?status=${statusStr}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        text: reasonText || `تغيير الحالة إلى ${statusStr}`,
+        leadId: Number(id),
+        employeeId: user?.id || null,
+        createdAt: new Date().toISOString(),
+      }),
+    });
+    return this.getLeadById(id);
+  },
 
-    const newComment = {
-      id: Date.now(),
-      comment: commentText,
-      createdAt: new Date().toISOString(),
-      author
-    };
-
-    leads[index].comments = [newComment, ...(leads[index].comments || [])];
-    leads[index].updated = new Date().toISOString();
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(leads));
-    return newComment;
+  async addComment(leadId, commentText) {
+    const user = this.getCurrentUser();
+    return apiRequest('/comments', {
+      method: 'POST',
+      body: JSON.stringify({
+        text: commentText,
+        leadId: Number(leadId),
+        employeeId: user?.id || null,
+        createdAt: new Date().toISOString(),
+      }),
+    });
   },
 
   async assignLead(leadId, employeeId) {
-    const employees = await this.getEmployees();
-    const employee = employees.find(e => e.id === employeeId);
-    return this.updateLead(leadId, {
-      employeeId,
-      employeeName: employee ? employee.name : 'غير محدد',
-      assigned: new Date().toISOString()
+    await apiRequest(`/leads/assign?salesRepId=${encodeURIComponent(employeeId)}`, {
+      method: 'POST',
+      body: JSON.stringify([Number(leadId)]),
     });
+    return this.getLeadById(leadId);
+  },
+
+  async getLeadHistory(leadId) {
+    const data = await apiRequest(`/lead-history/${leadId}`);
+    return data || [];
   },
 
   async deleteLead(id) {
-    const leads = await this.getLeads();
-    const filtered = leads.filter(l => l.id !== Number(id));
-    localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(filtered));
+    await apiRequest(`/leads/${id}`, { method: 'DELETE' });
     return true;
   },
 
-  // Lookup data
+  async getPendingDuplicates() {
+    const data = await apiRequest('/lead-duplicates/pending');
+    return data || [];
+  },
+
+  async reviewDuplicate(duplicateLeadId, action, newSalesRepId, channelId = null) {
+    const channelParam = channelId ? `&channelId=${encodeURIComponent(channelId)}` : '';
+    await apiRequest(
+      `/lead-duplicates/${duplicateLeadId}/review?action=${encodeURIComponent(action)}&newSalesRepId=${encodeURIComponent(newSalesRepId)}${channelParam}`,
+      { method: 'POST' }
+    );
+    return true;
+  },
+
+  async deleteDuplicate(duplicateLeadId) {
+    await apiRequest(`/lead-duplicates/${duplicateLeadId}`, { method: 'DELETE' });
+    return true;
+  },
+
+  // ---------------- PROJECTS ----------------
   async getProjects() {
-    const data = localStorage.getItem(STORAGE_KEY_PROJECTS);
-    return data ? JSON.parse(data) : [];
+    const data = await apiRequest('/projects');
+    return data || [];
   },
 
-  async getChannels() {
-    const data = localStorage.getItem(STORAGE_KEY_CHANNELS);
-    return data ? JSON.parse(data) : [];
+  async createProject({ name, groupId }) {
+    return apiRequest('/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: name.trim(),
+        groupId: groupId ? Number(groupId) : null,
+      }),
+    });
   },
 
-  async getEmployees() {
-    const data = localStorage.getItem(STORAGE_KEY_EMPLOYEES);
-    return data ? JSON.parse(data) : [];
-  },
-
-  resetDemoData() {
-    localStorage.removeItem(STORAGE_KEY_LEADS);
-    localStorage.removeItem(STORAGE_KEY_PROJECTS);
-    localStorage.removeItem(STORAGE_KEY_CHANNELS);
-    localStorage.removeItem(STORAGE_KEY_EMPLOYEES);
-    initStorage();
+  async updateProject(id, { name, groupId }) {
+    await apiRequest('/projects', {
+      method: 'PUT',
+      body: JSON.stringify({
+        id: Number(id),
+        name: name.trim(),
+        groupId: groupId ? Number(groupId) : null,
+      }),
+    });
     return true;
-  }
+  },
+
+  async deleteProject(id) {
+    await apiRequest(`/projects/${id}`, { method: 'DELETE' });
+    return true;
+  },
+
+  // ---------------- GROUPS ----------------
+  async getGroups() {
+    const data = await apiRequest('/groups');
+    return (data || []).map(normalizeGroup);
+  },
+
+  async createGroup({ name, teamLeadersIds = [], employeesIds = [] }) {
+    await apiRequest('/groups', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: name.trim(),
+        teamLeaderIds: teamLeadersIds,
+        salesRep: employeesIds,
+      }),
+    });
+
+    // Fetch created group and assign team leaders / sales reps if selected
+    const groups = await this.getGroups();
+    const created = groups.find((g) => g.name === name.trim());
+    if (created) {
+      if (teamLeadersIds.length > 0) {
+        await this.assignTeamLeadersToGroup(created.id, teamLeadersIds);
+      }
+      if (employeesIds.length > 0) {
+        await this.assignSalesRepsToGroup(created.id, employeesIds);
+      }
+    }
+    return created || { name };
+  },
+
+  async updateGroup(id, { name, projectIds = [] }) {
+    const groups = await this.getGroups();
+    const existing = groups.find((g) => g.id === Number(id));
+    const currentProjectIds = projectIds.length > 0 ? projectIds : (existing?.projects || []).map((p) => p.id);
+
+    await apiRequest(`/groups/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        id: Number(id),
+        name: name.trim(),
+        projectIds: currentProjectIds,
+      }),
+    });
+    return true;
+  },
+
+  async deleteGroup(id) {
+    await apiRequest(`/groups/${id}`, { method: 'DELETE' });
+    return true;
+  },
+
+  async assignProjectToGroup(groupId, projectId) {
+    if (groupId) {
+      await apiRequest(`/groups/${groupId}/projects/${projectId}`, { method: 'POST' });
+    } else {
+      const projects = await this.getProjects();
+      const proj = projects.find((p) => p.id === Number(projectId));
+      if (proj?.groupId) {
+        await apiRequest(`/groups/${proj.groupId}/projects/${projectId}`, { method: 'DELETE' });
+      }
+    }
+    return true;
+  },
+
+  async assignTeamLeadersToGroup(groupId, teamLeaderIds) {
+    await apiRequest(`/groups/${groupId}/team-leaders`, {
+      method: 'POST',
+      body: JSON.stringify(teamLeaderIds),
+    });
+    return true;
+  },
+
+  async removeTeamLeaderFromGroup(_groupId, _teamLeaderId) {
+    throw new Error('إزالة Team Leader من المجموعة غير متاحة في الـ API حالياً.');
+  },
+
+  async assignSalesRepsToGroup(groupId, salesRepIds) {
+    await apiRequest(`/groups/${groupId}/sales-reps`, {
+      method: 'POST',
+      body: JSON.stringify(salesRepIds),
+    });
+    return true;
+  },
+
+  async removeSalesRepFromGroup(_groupId, _salesRepId) {
+    throw new Error('إزالة SalesRep من المجموعة غير متاحة في الـ API حالياً.');
+  },
+
+  // ---------------- CHANNELS ----------------
+  async getChannels() {
+    const data = await apiRequest('/channels');
+    return data || [];
+  },
+
+  async createChannel({ name, isCampaign = false }) {
+    return apiRequest('/channels', {
+      method: 'POST',
+      body: JSON.stringify({ name: name.trim(), isCampaign: Boolean(isCampaign) }),
+    });
+  },
+
+  async updateChannel(id, { name, isCampaign = false }) {
+    await apiRequest('/channels', {
+      method: 'PUT',
+      body: JSON.stringify({ id: Number(id), name: name.trim(), isCampaign: Boolean(isCampaign) }),
+    });
+    return true;
+  },
+
+  async deleteChannel(id) {
+    await apiRequest(`/channels/${id}`, { method: 'DELETE' });
+    return true;
+  },
+
+  // ---------------- EMPLOYEES ----------------
+  async getEmployees() {
+    const data = await apiRequest('/employees');
+    return (data || []).map(normalizeEmployee);
+  },
+
+  async updateEmployee(id, { fullName, email, role }) {
+    await apiRequest('/employees', {
+      method: 'PUT',
+      body: JSON.stringify({
+        id,
+        fullName: fullName.trim(),
+        email: email.trim(),
+        role: Number(role),
+      }),
+    });
+    return true;
+  },
+
+  async deleteEmployee(id) {
+    const currentUser = this.getCurrentUser();
+    if (currentUser?.id === id) {
+      throw new Error('لا يمكنك حذف حسابك الحالي أثناء تسجيل الدخول.');
+    }
+    await apiRequest(`/employees/${id}`, { method: 'DELETE' });
+    return true;
+  },
+
+  // ---------------- OWNERS ----------------
+  async getOwners() {
+    const data = await apiRequest('/owners');
+    return data || [];
+  },
+
+  async createOwner({ name, phoneNumber, employeeId }) {
+    return apiRequest('/owners', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: name.trim(),
+        phoneNumber: phoneNumber.trim(),
+        employeeId: employeeId || null,
+      }),
+    });
+  },
+
+  async updateOwner(id, { name, phoneNumber, employeeId }) {
+    await apiRequest('/owners', {
+      method: 'PUT',
+      body: JSON.stringify({
+        id: Number(id),
+        name: name.trim(),
+        phoneNumber: phoneNumber.trim(),
+        employeeId: employeeId || null,
+      }),
+    });
+    return true;
+  },
+
+  async deleteOwner(id) {
+    await apiRequest(`/owners/${id}`, { method: 'DELETE' });
+    return true;
+  },
+
+  // ---------------- CANCELLATION REASONS ----------------
+  async getCancellationReasons() {
+    const data = await apiRequest('/cancellation-reasons');
+    return data || [];
+  },
+
+  async createCancellationReason({ reason }) {
+    return apiRequest('/cancellation-reasons', {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason.trim() }),
+    });
+  },
+
+  async updateCancellationReason(id, { reason }) {
+    await apiRequest('/cancellation-reasons', {
+      method: 'PUT',
+      body: JSON.stringify({ id: Number(id), reason: reason.trim() }),
+    });
+    return true;
+  },
+
+  async deleteCancellationReason(id) {
+    await apiRequest(`/cancellation-reasons/${id}`, { method: 'DELETE' });
+    return true;
+  },
 };

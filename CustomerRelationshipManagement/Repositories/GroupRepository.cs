@@ -1,4 +1,4 @@
-﻿using CustomerRelationshipManagement.Data;
+using CustomerRelationshipManagement.Data;
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +10,7 @@ namespace CustomerRelationshipManagement.Repositories
         public async Task<IEnumerable<Group>> GetAllAsync()
         {
             return await dbContext.Groups
+                .Include(g => g.Projects)
                 .AsNoTracking()
                 .ToListAsync();
         }

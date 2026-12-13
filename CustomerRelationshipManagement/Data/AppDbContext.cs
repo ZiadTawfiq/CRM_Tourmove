@@ -16,6 +16,8 @@ namespace CustomerRelationshipManagement.Data
 
           
             modelBuilder.Entity<LeadGroup>()
+                .HasKey(lg => new { lg.LeadId, lg.GroupId });
+            modelBuilder.Entity<LeadGroup>()
                 .HasOne(lg => lg.Lead)
                 .WithMany(l => l.LeadGroups)
                 .HasForeignKey(lg => lg.LeadId);
@@ -40,6 +42,18 @@ namespace CustomerRelationshipManagement.Data
                 .HasOne(pl => pl.Lead)
                 .WithMany(l => l.ProjectLeads)
                 .HasForeignKey(pl => pl.LeadId);
+
+            modelBuilder.Entity<LeadDuplicate>()
+                .HasOne(ld => ld.Lead)
+                .WithMany(l => l.LeadDuplicates)
+                .HasForeignKey(ld => ld.LeadId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<LeadDuplicate>()
+                .HasOne(ld => ld.DuplicateLead)
+                .WithMany()
+                .HasForeignKey(ld => ld.DuplicateLeadId)
+                .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<RefreshToken>(entity =>
             {
@@ -67,12 +81,7 @@ namespace CustomerRelationshipManagement.Data
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
-
-
-
-
-
-
+          
             modelBuilder.ApplyConfigurationsFromAssembly(
                 typeof(AppDbContext).Assembly);
         }
@@ -88,10 +97,6 @@ namespace CustomerRelationshipManagement.Data
         public DbSet<LeadDuplicate> LeadDuplicates { get; set; }
         public DbSet<ProjectLead> ProjectLeads { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
-
-
-
-
 
     }
 }

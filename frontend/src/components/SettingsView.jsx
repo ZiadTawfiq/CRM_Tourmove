@@ -3,22 +3,18 @@ import { Settings, Server, RefreshCw, CheckCircle2, ShieldCheck, Database } from
 import { CRM_API } from '../services/api';
 
 export default function SettingsView({ onDataReset }) {
-  const [config, setConfig] = useState(CRM_API.getConfig());
+  const [config, setConfig] = useState({ apiUrl: 'http://localhost:5207/api', mode: 'production' });
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const handleSave = (e) => {
     e.preventDefault();
-    CRM_API.saveConfig(config);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
   const handleResetData = () => {
-    if (window.confirm('هل تريد إعادة تعيين البيانات التجريبية إلى الوضع الافتراضي؟')) {
-      CRM_API.resetDemoData();
-      onDataReset();
-      alert('تم إعادة تعيين البيانات بنجاح.');
-    }
+    onDataReset();
+    alert('تم تحديث البيانات من السيرفر بنجاح.');
   };
 
   return (

@@ -1,14 +1,19 @@
-﻿using CustomerRelationshipManagement.Entities;
+using CustomerRelationshipManagement.Dtos;
+using CustomerRelationshipManagement.Entities;
 using CustomerRelationshipManagement.Repositories;
 using CustomerRelationshipManagement.Sevices;
 
 namespace CustomerRelationshipManagement.LeadDuplicationHandler
 {
-    public class CreateNewleadHandelr(ILeadDuplicateRepository leadDuplicateRepository ,ILeadRepository leadRepository, IEmployeeService employeeService ) : ILeadDuplicationHandler
+    public class CreateNewleadHandelr(
+        ILeadDuplicateRepository leadDuplicateRepository,
+        ILeadRepository leadRepository,
+        IEmployeeService employeeService,
+        IleadHistoryService leadHistoryService) : ILeadDuplicationHandler
     {
         public DuplicateAction Action => DuplicateAction.CreateNewLead;
 
-        public async Task HandleDuplicateLead(int DuplicateLeadId,string newSalesRepId)
+        public async Task HandleDuplicateLead(int DuplicateLeadId, string newSalesRepId, int? channelId = null)
         {
             var duplicateLead = await leadDuplicateRepository.GetByIdAsync(DuplicateLeadId);
 
@@ -36,11 +41,11 @@ namespace CustomerRelationshipManagement.LeadDuplicationHandler
 
           var newLead = new Lead
             {
-                Name = lead.Name,
-                PhoneNumber = lead.PhoneNumber,
-                Budget = lead.Budget,
-                ChannelId = lead.ChannelId,
-                TypeLead = lead.TypeLead,
+                Name = !string.IsNullOrWhiteSpace(duplicateLead.AttemptedName) ? duplicateLead.AttemptedName : lead.Name,
+                PhoneNumber = !string.IsNullOrWhiteSpace(duplicateLead.AttemptedPhoneNumber) ? duplicateLead.AttemptedPhoneNumber : lead.PhoneNumber,
+                Budget = duplicateLead.AttemptedBudget ?? lead.Budget,
+                ChannelId = (channelId.HasValue && channelId.Value > 0) ? channelId.Value : (duplicateLead.AttemptedChannelId ?? lead.ChannelId),
+                TypeLead = duplicateLead.AttemptedTypeLead ?? lead.TypeLead,
 
                 EmployeeId = newSalesRepId,
 
@@ -51,17 +56,37 @@ namespace CustomerRelationshipManagement.LeadDuplicationHandler
                 LeadGroups = lead.LeadGroups.Select(x => new LeadGroup
                 {
                     GroupId = x.GroupId,
-                    PhoneNumber = x.PhoneNumber
+                    PhoneNumber = !string.IsNullOrWhiteSpace(duplicateLead.AttemptedPhoneNumber) ? duplicateLead.AttemptedPhoneNumber : x.PhoneNumber
                 }).ToList(),
 
-                ProjectLeads = lead.ProjectLeads.Select(x => new ProjectLead
-                {
-                    ProjectId = x.ProjectId,
-
-                }).ToList()
+                ProjectLeads = duplicateLead.AttemptedProjectId.HasValue
+                    ? new List<ProjectLead> { new ProjectLead { ProjectId = duplicateLead.AttemptedProjectId.Value } }
+                    : lead.ProjectLeads.Select(x => new ProjectLead
+                    {
+                        ProjectId = x.ProjectId,
+                    }).ToList()
             };
 
             await leadRepository.CreateAsync(newLead);
+
+            await leadHistoryService.CreateChangeHistory(new CreateLeadHistoryDto
+            {
+                LeadId = newLead.Id,
+                Action = LeadHistoryAction.Create,
+                PropetyName = "Lead",
+                NewValue = newLead.Name,
+            });
+            if (!string.IsNullOrWhiteSpace(newLead.EmployeeId))
+            {
+                await leadHistoryService.CreateChangeHistory(new CreateLeadHistoryDto
+                {
+                    LeadId = newLead.Id,
+                    Action = LeadHistoryAction.Update,
+                    PropetyName = "EmployeeId",
+                    OldValue = null,
+                    NewValue = newLead.EmployeeId,
+                });
+            }
 
             duplicateLead.Status = DuplicateStatus.Created;
             duplicateLead.DuplicateLeadId = newLead.Id;

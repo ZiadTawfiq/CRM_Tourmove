@@ -1,4 +1,4 @@
-﻿using CustomerRelationshipManagement.Dtos;
+using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
 using CustomerRelationshipManagement.Repositories;
 
@@ -94,10 +94,16 @@ namespace CustomerRelationshipManagement.Sevices
             {
                 Id = group.Id,
                 Name = group.Name,
+                TeamLeadersIds = group.TeamLeadersIds,
+                EmployeesIds = group.EmployeesIds,
                 Projects = group.Projects.Select(p => new ProjectDto
                 {
                     Id = p.Id,
-                    Name = p.Name
+                    Name = p.Name,
+                    GroupId = group.Id,
+                    GroupName = group.Name,
+                    TeamLeadersIds = group.TeamLeadersIds,
+                    EmployeesIds = group.EmployeesIds
                 }).ToList()
             };
         }

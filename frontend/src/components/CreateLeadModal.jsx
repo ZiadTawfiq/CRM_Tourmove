@@ -1,37 +1,84 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   X, 
   UserPlus, 
   ShieldAlert, 
-  Building, 
-  Phone, 
-  User, 
-  Coins, 
-  Layers 
+  ChevronDown,
+  Search
 } from 'lucide-react';
-import { STATUS, TYPE_LEAD } from '../types/crmConstants';
+import { STATUS, TYPE_LEAD, ROLE_LABELS, ROLES } from '../types/crmConstants';
+import PhoneCountryInput from './PhoneCountryInput';
 
 export default function CreateLeadModal({ 
   projects, 
   channels, 
   employees, 
   existingLeads,
+  currentUser,
   onClose, 
   onCreate 
 }) {
+  const userRole = Number(currentUser?.role);
+  const isSalesRep = userRole === ROLES.SalesRep;
+  const isMarketer = userRole === ROLES.Marketer;
+
   const [formData, setFormData] = useState({
     name: '',
     phoneNumber: '',
     projectId: projects[0]?.id || '',
     channelId: channels[0]?.id || '',
-    employeeId: '',
+    employeeId: isSalesRep ? (currentUser?.id || '') : '',
     budget: '',
     status: STATUS.FreshLead,
-    typeLead: TYPE_LEAD.Sale,
-    initialNote: ''
+    typeLead: TYPE_LEAD.Rent
   });
 
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [empDropdownOpen, setEmpDropdownOpen] = useState(false);
+  const empDropdownRef = useRef(null);
+  const empSearchRef = useRef(null);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (empDropdownRef.current && !empDropdownRef.current.contains(e.target)) {
+        setEmpDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
+    if (empDropdownOpen && empSearchRef.current) {
+      empSearchRef.current.focus();
+    }
+  }, [empDropdownOpen]);
+
+  const selectedProjectObj = projects.find((p) => Number(p.id) === Number(formData.projectId));
+  const projectMemberIds = new Set([
+    ...(selectedProjectObj?.employeesIds || []),
+    ...(selectedProjectObj?.teamLeadersIds || []),
+  ]);
+  const projectEmployees = selectedProjectObj
+    ? employees.filter(
+        (emp) =>
+          projectMemberIds.has(emp.id) ||
+          (selectedProjectObj.groupId && Number(emp.groupId) === Number(selectedProjectObj.groupId))
+      )
+    : employees;
+
+  const selectedEmpObj = projectEmployees.find((e) => e.id === formData.employeeId);
+
+  const filteredEmployees = projectEmployees.filter((emp) => {
+    if (!employeeSearch.trim()) return true;
+    const q = employeeSearch.toLowerCase().trim();
+    return (
+      (emp.name || '').toLowerCase().includes(q) ||
+      (emp.email || '').toLowerCase().includes(q)
+    );
+  });
 
   // Live duplicate detection
   const cleanPhone = (formData.phoneNumber || '').trim().replace(/\s+/g, '');
@@ -39,8 +86,9 @@ export default function CreateLeadModal({
     ? existingLeads.find(l => (l.phoneNumber || '').trim().replace(/\s+/g, '') === cleanPhone)
     : null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
     if (!formData.name.trim()) {
       setError('يرجى إدخال اسم العميل');
       return;
@@ -50,19 +98,52 @@ export default function CreateLeadModal({
       return;
     }
     if (!formData.projectId) {
-      setError('يرجى اختيار المشروع');
+      setError('يرجى اختيار المشروع العقاري');
+      return;
+    }
+    if (!formData.channelId) {
+      setError('يرجى اختيار قناة الجلب (Channel)');
+      return;
+    }
+    if (formData.typeLead === '' || formData.typeLead === null || formData.typeLead === undefined) {
+      setError('يرجى اختيار نوع الطلب');
+      return;
+    }
+    if (!isSalesRep && !isMarketer && !formData.employeeId) {
+      setError('يرجى إسناد العميل لمسؤول مبيعات');
       return;
     }
 
-    onCreate(formData);
-    onClose();
+    const resolvedEmployeeId = isSalesRep
+      ? (currentUser?.id || '')
+      : isMarketer
+      ? (formData.employeeId || currentUser?.id || '')
+      : formData.employeeId;
+
+    try {
+      setSubmitting(true);
+      await onCreate({
+        ...formData,
+        employeeId: resolvedEmployeeId,
+      });
+      onClose();
+    } catch (err) {
+      const msg = err?.message || 'تعذر إنشاء العميل، يرجى التحقق من البيانات';
+      if (msg.includes('مراجعة') || msg.includes('تكرار')) {
+        onClose();
+        return;
+      }
+      setError(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div 
         className="modal-content" 
-        style={{ maxWidth: '580px' }} 
+        style={{ maxWidth: '740px', width: '95vw' }} 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -124,7 +205,7 @@ export default function CreateLeadModal({
         )}
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} style={{ padding: '20px 24px' }}>
+        <form onSubmit={handleSubmit} style={{ padding: '26px 32px' }}>
           {error && (
             <div style={{
               padding: '10px',
@@ -156,16 +237,11 @@ export default function CreateLeadModal({
 
             {/* Phone */}
             <div className="form-group">
-              <label className="form-label">رقم الهاتف *</label>
-              <input
+              <label className="form-label">هاتف التواصل *</label>
+              <PhoneCountryInput
                 id="input-create-lead-phone"
-                type="tel"
-                required
-                dir="ltr"
-                className="form-input"
-                placeholder="01012345678"
                 value={formData.phoneNumber}
-                onChange={(e) => setFormData({ ...formData, phoneNumber: e.target.value })}
+                onChange={(val) => setFormData((prev) => ({ ...prev, phoneNumber: val }))}
               />
             </div>
           </div>
@@ -176,10 +252,19 @@ export default function CreateLeadModal({
               <label className="form-label">المشروع العقاري *</label>
               <select
                 id="select-create-lead-project"
+                required
                 className="form-select"
                 value={formData.projectId}
-                onChange={(e) => setFormData({ ...formData, projectId: e.target.value })}
+                onChange={(e) => {
+                  const nextProjId = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    projectId: nextProjId,
+                    employeeId: isSalesRep ? prev.employeeId : '',
+                  }));
+                }}
               >
+                <option value="">-- اختر المشروع --</option>
                 {projects.map(p => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
@@ -188,13 +273,15 @@ export default function CreateLeadModal({
 
             {/* Acquisition Channel */}
             <div className="form-group">
-              <label className="form-label">قناة الجلب (Source)</label>
+              <label className="form-label">قناة الجلب (Source) *</label>
               <select
                 id="select-create-lead-channel"
+                required
                 className="form-select"
                 value={formData.channelId}
                 onChange={(e) => setFormData({ ...formData, channelId: e.target.value })}
               >
+                <option value="">-- اختر القناة --</option>
                 {channels.map(c => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
@@ -205,9 +292,10 @@ export default function CreateLeadModal({
           <div className="grid-cols-2">
             {/* Lead Type */}
             <div className="form-group">
-              <label className="form-label">نوع الطلب</label>
+              <label className="form-label">نوع الطلب *</label>
               <select
                 id="select-create-lead-type"
+                required
                 className="form-select"
                 value={formData.typeLead}
                 onChange={(e) => setFormData({ ...formData, typeLead: Number(e.target.value) })}
@@ -219,7 +307,7 @@ export default function CreateLeadModal({
 
             {/* Budget */}
             <div className="form-group">
-              <label className="form-label">الميزانية المقترحة (ج.م)</label>
+              <label className="form-label">الميزانية المقترحة (ج.م) (اختياري)</label>
               <input
                 id="input-create-lead-budget"
                 type="number"
@@ -231,43 +319,182 @@ export default function CreateLeadModal({
             </div>
           </div>
 
-          {/* Assigned Sales Rep */}
-          <div className="form-group">
-            <label className="form-label">إسناد لمسؤول مبيعات (Sales Rep)</label>
-            <select
-              id="select-create-lead-employee"
-              className="form-select"
-              value={formData.employeeId}
-              onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-            >
-              <option value="">بدون إسناد حالياً (غير مسند)</option>
-              {employees.map(emp => (
-                <option key={emp.id} value={emp.id}>{emp.name} ({emp.phone})</option>
-              ))}
-            </select>
-          </div>
+          {/* Assigned Sales Rep (hidden for SalesRep; optional auto-self for Marketer; required for Admin/TeamLeader) */}
+          {!isSalesRep && (
+            <div className="form-group" ref={empDropdownRef} style={{ position: 'relative' }}>
+              <label className="form-label">
+                {isMarketer
+                  ? 'إسناد لمسؤول مبيعات (اختياري - عند عدم الاختيار يُسنَد لك)'
+                  : 'إسناد لمسؤول مبيعات (Sales Rep) *'}
+              </label>
+              <button
+                id="select-create-lead-employee"
+                type="button"
+                onClick={() => setEmpDropdownOpen((p) => !p)}
+                style={{
+                  width: '100%',
+                  height: '44px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: `1.5px solid ${empDropdownOpen ? 'var(--primary)' : 'var(--border-color)'}`,
+                  boxShadow: empDropdownOpen ? '0 0 0 3px var(--primary-light)' : 'none',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: selectedEmpObj ? 'var(--text-primary)' : 'var(--text-muted)',
+                  fontFamily: 'inherit',
+                  fontSize: '0.88rem',
+                  fontWeight: selectedEmpObj ? 600 : 400,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                }}
+              >
+                <span>
+                  {selectedEmpObj
+                    ? selectedEmpObj.name
+                    : isMarketer
+                    ? 'بدون إسناد (سيتم إسناده لك تلقائياً)'
+                    : '-- اختر مسؤول المبيعات --'}
+                </span>
+              <ChevronDown
+                size={16}
+                style={{
+                  color: 'var(--text-muted)',
+                  transform: empDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            </button>
 
-          {/* Initial Note */}
-          <div className="form-group">
-            <label className="form-label">ملاحظة أولية عن العميل (اختياري)</label>
-            <textarea
-              id="input-create-lead-note"
-              rows={2}
-              className="form-textarea"
-              placeholder="مثال: يبحث عن فيلا تاون هاوس تسليم فوري..."
-              value={formData.initialNote}
-              onChange={(e) => setFormData({ ...formData, initialNote: e.target.value })}
-            />
-          </div>
+            {empDropdownOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '76px',
+                  left: 0,
+                  right: 0,
+                  backgroundColor: 'var(--bg-surface)',
+                  borderRadius: '12px',
+                  border: '1.5px solid var(--primary)',
+                  boxShadow: '0 14px 32px rgba(15, 23, 42, 0.16)',
+                  zIndex: 1200,
+                  overflow: 'hidden',
+                }}
+              >
+                <div style={{ padding: '10px', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-app)' }}>
+                  <div style={{ position: 'relative' }}>
+                    <Search
+                      size={15}
+                      style={{
+                        position: 'absolute',
+                        right: '10px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--primary)',
+                      }}
+                    />
+                    <input
+                      ref={empSearchRef}
+                      type="text"
+                      placeholder="بحث عن موظف..."
+                      value={employeeSearch}
+                      onChange={(e) => setEmployeeSearch(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 34px 8px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--primary)',
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                        fontFamily: 'inherit',
+                        fontSize: '0.84rem',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
+                  {isMarketer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormData({ ...formData, employeeId: '' });
+                        setEmpDropdownOpen(false);
+                        setEmployeeSearch('');
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        border: 'none',
+                        borderBottom: '1px solid var(--border-light)',
+                        backgroundColor: !formData.employeeId ? 'var(--primary-light)' : 'transparent',
+                        color: 'var(--text-secondary)',
+                        textAlign: 'right',
+                        fontFamily: 'inherit',
+                        fontSize: '0.84rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      بدون إسناد (سيتم إسناده لك تلقائياً)
+                    </button>
+                  )}
+
+                  {filteredEmployees.length === 0 ? (
+                    <div style={{ padding: '14px', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                      لا يوجد موظف مطابق للبحث
+                    </div>
+                  ) : (
+                    filteredEmployees.map((emp) => {
+                      const isSel = formData.employeeId === emp.id;
+                      return (
+                        <button
+                          key={emp.id}
+                          type="button"
+                          onClick={() => {
+                            setFormData({ ...formData, employeeId: emp.id });
+                            setEmpDropdownOpen(false);
+                            setEmployeeSearch('');
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '10px 14px',
+                            border: 'none',
+                            borderBottom: '1px solid var(--border-light)',
+                            backgroundColor: isSel ? 'var(--primary-light)' : 'transparent',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            textAlign: 'right',
+                            fontFamily: 'inherit',
+                            fontSize: '0.85rem',
+                            fontWeight: isSel ? 700 : 500,
+                            color: 'var(--text-primary)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <span>{emp.name}</span>
+                          <span style={{ fontSize: '0.74rem', color: 'var(--primary)', fontWeight: 600 }}>
+                            {ROLE_LABELS[emp.role] || ''}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+            </div>
+          )}
 
           {/* Actions */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', marginTop: '20px' }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
               إلغاء
             </button>
-            <button id="btn-submit-create-lead" type="submit" className="btn btn-primary">
+            <button id="btn-submit-create-lead" type="submit" className="btn btn-primary" disabled={submitting}>
               <UserPlus size={16} />
-              <span>إضافة العميل للمسار</span>
+              <span>{submitting ? 'جاري الإضافة...' : 'إضافة العميل للمسار'}</span>
             </button>
           </div>
         </form>

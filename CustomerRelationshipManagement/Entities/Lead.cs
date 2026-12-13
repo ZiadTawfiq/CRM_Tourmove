@@ -20,8 +20,8 @@ namespace CustomerRelationshipManagement.Entities
         public Employee? Employee { get; set; }
 
         // Channel Relationship
-        public int? ChannelId { get; set; }
-        public Channel? Channel { get; set; }
+        public int ChannelId { get; set; }
+        public Channel Channel { get; set; }
 
         // Lead Status
 

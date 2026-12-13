@@ -19,26 +19,55 @@ namespace CustomerRelationshipManagement.Repositories
             var existingLead = await dbContext.Leads.FindAsync(id);
             if (existingLead == null)
             {
-                throw new KeyNotFoundException($"Lead with id {id} not found!"); 
+                throw new KeyNotFoundException($"Lead with id {id} not found!");
             }
-            dbContext.Leads.Remove(existingLead);
-            await dbContext.SaveChangesAsync(); 
 
+            var duplicates = await dbContext.LeadDuplicates
+                .Where(d => d.LeadId == id || d.DuplicateLeadId == id)
+                .ToListAsync();
+            if (duplicates.Count > 0)
+            {
+                dbContext.LeadDuplicates.RemoveRange(duplicates);
+            }
+
+            var histories = await dbContext.LeadHistories
+                .Where(h => h.LeadId == id)
+                .ToListAsync();
+            if (histories.Count > 0)
+            {
+                dbContext.LeadHistories.RemoveRange(histories);
+            }
+
+            dbContext.Leads.Remove(existingLead);
+            await dbContext.SaveChangesAsync();
+        }
+
+        private IQueryable<Lead> BuildLeadsWithDetailsQuery()
+        {
+            return dbContext.Leads
+                .Include(l => l.Employee)
+                .Include(l => l.Channel)
+                .Include(l => l.LeadGroups)
+                .Include(l => l.ProjectLeads)
+                    .ThenInclude(pl => pl.Project)
+                .Include(l => l.Comments)
+                    .ThenInclude(c => c.Employee)
+                .Include(l => l.LeadDuplicates)
+                    .ThenInclude(ld => ld.AttemptedByEmployee)
+                .AsSplitQuery();
         }
 
         public async Task<IEnumerable<Lead>> GetAllAsync()
         {
-            return await dbContext.Leads.ToListAsync();
+            return await BuildLeadsWithDetailsQuery()
+                .OrderByDescending(l => l.Created)
+                .ToListAsync();
         }
 
         public async Task<Lead?> GetByIdAsync(int id)
         {
-            var lead = await dbContext.Leads
-                .Include(l => l.LeadGroups)
-                .Include(l => l.ProjectLeads)
+            return await BuildLeadsWithDetailsQuery()
                 .FirstOrDefaultAsync(l => l.Id == id);
-
-            return lead;
         }
 
         public async Task<List<Lead>> GetLeadsByIdsAsync(List<int> leadIds)
@@ -84,9 +113,25 @@ namespace CustomerRelationshipManagement.Repositories
 
         public IQueryable<Lead> GetLeadsQuery()
         {
-            return dbContext.Leads;
+            return BuildLeadsWithDetailsQuery();
         }
 
-      
+        public async Task<List<Lead>> GetCampaignLeadsAsync()
+        {
+
+            var campaignLeads = await dbContext.Leads
+                .Where(l => l.Channel.IsCampaign)
+                .ToListAsync();
+            return campaignLeads;
+        }
+
+        public async Task<List<Lead>> GetNoCampaignLeadsAsync()
+        {
+
+            var noCampaignLeads = await dbContext.Leads
+                .Where(l => !l.Channel.IsCampaign)
+                .ToListAsync();
+            return noCampaignLeads;
+        }
     }
 }

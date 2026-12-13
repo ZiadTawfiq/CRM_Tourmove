@@ -29,7 +29,7 @@ namespace CustomerRelationshipManagement.Sevices
             var channel = new Channel
             {
                 Name = createChannelDto.Name,
-                
+                IsCampaign = createChannelDto.IsCampaign
             };
 
             await channelRepository.CreateAsync(channel);
@@ -38,6 +38,7 @@ namespace CustomerRelationshipManagement.Sevices
             {
                 Id = channel.Id,
                 Name = channel.Name,
+                IsCampaign = channel.IsCampaign,
                 LeadsCount = 0
             };
         }
@@ -57,7 +58,8 @@ namespace CustomerRelationshipManagement.Sevices
             {
                 Id = channel.Id,
                 LeadsCount = channel.Leads.Count(),
-                Name = channel.Name
+                Name = channel.Name,
+                IsCampaign = channel.IsCampaign
             };
         }
     }

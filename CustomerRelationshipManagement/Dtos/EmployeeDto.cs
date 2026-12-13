@@ -9,6 +9,7 @@ namespace CustomerRelationshipManagement.Dtos
         public string Email { get; set; } = string.Empty;
         public Role? Role { get; set; }
         public int? GroupId { get; set; }
+        public List<string> TeamLeaderIds { get; set; } = new List<string>();
     }
 
     public class CreateEmployeeDto
@@ -17,6 +18,8 @@ namespace CustomerRelationshipManagement.Dtos
         public string Email { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
         public Role Role { get; set; }
+        public int? GroupId { get; set; }
+        public List<string> TeamLeaderIds { get; set; } = new List<string>();
     }
 
     public class UpdateEmployeeDto
@@ -25,5 +28,7 @@ namespace CustomerRelationshipManagement.Dtos
         public string FullName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public Role? Role { get; set; }
+        public int? GroupId { get; set; }
+        public List<string> TeamLeaderIds { get; set; } = new List<string>();
     }
 }

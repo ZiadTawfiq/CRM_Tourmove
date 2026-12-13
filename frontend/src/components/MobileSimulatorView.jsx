@@ -1,518 +1,831 @@
-import React, { useState } from 'react';
-import { 
-  Smartphone, 
-  Kanban, 
-  Users, 
-  ShieldAlert, 
-  Building2, 
-  BarChart3, 
-  Phone, 
-  MessageCircle, 
-  Plus, 
-  Search, 
-  ArrowRight, 
-  CheckCircle2, 
-  RotateCcw,
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Smartphone,
+  Users,
+  Building2,
+  BarChart3,
+  Share2,
+  Phone,
+  MessageCircle,
+  Plus,
+  Search,
+  ArrowRight,
+  Pencil,
+  Trash2,
+  RefreshCw,
+  Send,
+  X,
+  Megaphone,
+  Layers,
   Sparkles,
-  Settings,
-  ChevronLeft
+  User,
 } from 'lucide-react';
-import { STATUS, TYPE_LEAD, CANCELLATION_REASONS } from '../types/crmConstants';
+import {
+  STATUS,
+  STATUS_META,
+  TYPE_LEAD,
+  TYPE_LEAD_META,
+  ROLES,
+  ROLE_LABELS,
+  CANCELLATION_REASONS,
+} from '../types/crmConstants';
+import { CRM_API } from '../services/api';
+import { buildTimelineEvents } from '../utils/timeline';
+
+const formatTime12 = (dateVal) => {
+  if (!dateVal) return '';
+  return new Date(dateVal).toLocaleString('en-GB', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+};
+
+const formatClock12 = (dateVal) => {
+  if (!dateVal) return '';
+  return new Date(dateVal).toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+};
+
+const formatBudget = (val) => {
+  if (!val) return 'غير محددة';
+  return `${Number(val).toLocaleString()} ج.م`;
+};
 
 export default function MobileSimulatorView({
-  leads,
-  projects,
-  channels,
-  employees,
+  leads = [],
+  projects = [],
+  channels = [],
+  creatableChannels = [],
+  employees = [],
+  groups = [],
+  currentUser,
   onCreateLead,
+  onUpdateLead,
   onUpdateStatus,
-  onAssignEmployee,
   onAddComment,
-  duplicateCount,
+  onDeleteLead,
+  duplicateCount = 0,
 }) {
-  const [activeTab, setActiveTab] = useState('pipeline'); // 'pipeline', 'leads', 'duplicates', 'projects', 'analytics'
-  const [selectedStage, setSelectedStage] = useState(STATUS.FreshLead);
-  const [selectedLead, setSelectedLead] = useState(null);
-  const [isAddLeadOpen, setIsAddLeadOpen] = useState(false);
+  const userRole = Number(currentUser?.role);
+  const isAdmin = userRole === ROLES.Admin;
+  const isTeamLeader = userRole === ROLES.TeamLeader;
+  const isSalesRep = userRole === ROLES.SalesRep;
+  const isMarketer = userRole === ROLES.Marketer;
+
+  const [activeTab, setActiveTab] = useState('leads'); // leads | projects | channels | analytics
+  const [stageFilter, setStageFilter] = useState('ALL'); // ALL | Fresh | FollowUp | ... | DUPLICATED
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedLeadId, setSelectedLeadId] = useState(null);
+  const [leadDetailTab, setLeadDetailTab] = useState('info'); // info | comments | timeline
   const [commentInput, setCommentInput] = useState('');
 
-  // Add lead form state
+  // Create / Edit modal state
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingLead, setEditingLead] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [formSubmitting, setFormSubmitting] = useState(false);
+
   const [formName, setFormName] = useState('');
   const [formPhone, setFormPhone] = useState('');
-  const [formProject, setFormProject] = useState(projects[0]?.id || 1);
-  const [formChannel, setFormChannel] = useState(channels[0]?.id || 1);
+  const [formProject, setFormProject] = useState('');
+  const [formChannel, setFormChannel] = useState('');
+  const [formType, setFormType] = useState(TYPE_LEAD.Rent);
   const [formBudget, setFormBudget] = useState('');
-  const [formEmployee, setFormEmployee] = useState(employees[0]?.id || '');
-  const [formNote, setFormNote] = useState('');
+  const [formEmployee, setFormEmployee] = useState('');
 
-  // Check duplicate phone in form
-  const duplicateMatch = formPhone.trim().length >= 8
-    ? leads.find(l => l.phoneNumber.replace(/\s+/g, '') === formPhone.trim().replace(/\s+/g, ''))
-    : null;
+  // Quick Status + Comment modal state
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [nextStatus, setNextStatus] = useState(STATUS.FreshLead);
+  const [cancelReasonId, setCancelReasonId] = useState(CANCELLATION_REASONS[0]?.id || 1);
+  const [statusComment, setStatusComment] = useState('');
+  const [statusSaving, setStatusSaving] = useState(false);
 
-  const handleFormSubmit = (e) => {
-    e.preventDefault();
-    if (!formName.trim() || !formPhone.trim()) return;
+  const selectedLead = useMemo(
+    () => leads.find((l) => l.id === selectedLeadId) || null,
+    [leads, selectedLeadId]
+  );
 
-    const proj = projects.find(p => p.id === Number(formProject));
-    const chan = channels.find(c => c.id === Number(formChannel));
-    const emp = employees.find(e => e.id === formEmployee);
-
-    onCreateLead({
-      name: formName.trim(),
-      phoneNumber: formPhone.trim(),
-      projectId: Number(formProject),
-      projectName: proj?.name || '',
-      channelId: Number(formChannel),
-      channelName: chan?.name || '',
-      employeeId: emp?.id || null,
-      employeeName: emp?.name || 'غير مسند',
-      budget: Number(formBudget) || 0,
-      typeLead: TYPE_LEAD.Sale,
-      note: formNote.trim() || undefined,
-    });
-
-    setFormName('');
-    setFormPhone('');
-    setFormBudget('');
-    setFormNote('');
-    setIsAddLeadOpen(false);
-  };
-
-  const stagesList = [
-    { id: STATUS.FreshLead, name: 'عميل جديد', color: '#3B82F6' },
-    { id: STATUS.FollowUp, name: 'متابعة', color: '#F59E0B' },
-    { id: STATUS.Orientation, name: 'معاينة', color: '#8B5CF6' },
-    { id: STATUS.Reservation, name: 'حجز مؤكد', color: '#10B981' },
-    { id: STATUS.Cancellation, name: 'ملغي', color: '#EF4444' },
+  // Role-based bottom navigation matching Web Sidebar
+  const navTabs = [
+    { id: 'leads', label: 'العملاء', icon: Users, badge: duplicateCount > 0 ? duplicateCount : null },
+    ...(isAdmin
+      ? [{ id: 'projects', label: 'المشاريع', icon: Building2 }]
+      : []),
+    ...(isAdmin || isMarketer
+      ? [{ id: 'channels', label: 'القنوات', icon: Share2 }]
+      : []),
+    ...(isAdmin || isTeamLeader || isMarketer
+      ? [{ id: 'analytics', label: 'التقارير', icon: BarChart3 }]
+      : []),
   ];
 
-  const formatEGP = (val) => {
-    if (!val) return '0 ج.م';
-    if (val >= 1000000) return `${(val / 1000000).toFixed(1)} م ج.م`;
-    return `${(val / 1000).toFixed(0)} ألف ج.م`;
+  const effectiveTab = navTabs.some((t) => t.id === activeTab) ? activeTab : 'leads';
+
+  const stageTabs = [
+    { id: 'ALL', label: `الكل (${leads.length})` },
+    { id: STATUS.FreshLead, label: 'جديد' },
+    { id: STATUS.FollowUp, label: 'متابعة' },
+    { id: STATUS.Orientation, label: 'معاينة' },
+    { id: STATUS.Reservation, label: 'حجز' },
+    { id: STATUS.Cancellation, label: 'ملغي' },
+    { id: 'DUPLICATED', label: `مكرر (${duplicateCount})` },
+  ];
+
+  const filteredLeads = useMemo(() => {
+    return leads.filter((l) => {
+      if (stageFilter === 'DUPLICATED' && !l.isDuplicated) return false;
+      if (stageFilter !== 'ALL' && stageFilter !== 'DUPLICATED' && Number(l.status) !== Number(stageFilter)) {
+        return false;
+      }
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase().trim();
+      return (
+        (l.name || '').toLowerCase().includes(q) ||
+        (l.phoneNumber || '').toLowerCase().includes(q) ||
+        (l.projectName || '').toLowerCase().includes(q) ||
+        (l.employeeName || '').toLowerCase().includes(q)
+      );
+    });
+  }, [leads, stageFilter, searchQuery]);
+
+  const openAddModal = () => {
+    setEditingLead(null);
+    setFormName('');
+    setFormPhone('');
+    setFormProject(projects[0]?.id || '');
+    setFormChannel(creatableChannels[0]?.id || '');
+    setFormType(TYPE_LEAD.Rent);
+    setFormBudget('');
+    setFormEmployee(isSalesRep ? currentUser?.id || '' : '');
+    setFormError('');
+    setIsAddOpen(true);
   };
 
+  const openEditModal = (lead) => {
+    setEditingLead(lead);
+    setFormName(lead.name || '');
+    setFormPhone(lead.phoneNumber || '');
+    setFormProject(lead.projectId || projects[0]?.id || '');
+    setFormChannel(lead.channelId || channels[0]?.id || '');
+    setFormType(Number(lead.typeLead ?? TYPE_LEAD.Sale));
+    setFormBudget(lead.budget ?? '');
+    setFormEmployee(lead.employeeId || '');
+    setFormError('');
+    setIsAddOpen(true);
+  };
+
+  const handleSaveForm = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    if (!formName.trim()) return setFormError('يرجى إدخال اسم العميل');
+    if (!formPhone.trim()) return setFormError('يرجى إدخال رقم الهاتف');
+    if (!formProject) return setFormError('يرجى اختيار المشروع');
+    if (!formChannel) return setFormError('يرجى اختيار القناة');
+    if (!editingLead && !isSalesRep && !isMarketer && !formEmployee) {
+      return setFormError('يرجى إسناد العميل لمسؤول مبيعات');
+    }
+
+    const resolvedEmployeeId = isSalesRep
+      ? currentUser?.id || ''
+      : isMarketer && !editingLead
+      ? formEmployee || currentUser?.id || ''
+      : formEmployee || null;
+
+    try {
+      setFormSubmitting(true);
+      if (editingLead) {
+        await onUpdateLead(editingLead.id, {
+          name: formName.trim(),
+          phoneNumber: formPhone.trim(),
+          projectId: Number(formProject),
+          channelId: Number(formChannel),
+          employeeId: resolvedEmployeeId,
+          budget: formBudget === '' ? null : Number(formBudget),
+          typeLead: Number(formType),
+        });
+      } else {
+        await onCreateLead({
+          name: formName.trim(),
+          phoneNumber: formPhone.trim(),
+          projectId: Number(formProject),
+          channelId: Number(formChannel),
+          employeeId: resolvedEmployeeId,
+          budget: formBudget === '' ? null : Number(formBudget),
+          typeLead: Number(formType),
+          status: STATUS.FreshLead,
+        });
+      }
+      setIsAddOpen(false);
+      setEditingLead(null);
+    } catch (err) {
+      const msg = err?.message || 'حدث خطأ أثناء الحفظ';
+      if (msg.includes('مراجعة') || msg.includes('تكرار')) {
+        setIsAddOpen(false);
+        setEditingLead(null);
+        return;
+      }
+      setFormError(msg);
+    } finally {
+      setFormSubmitting(false);
+    }
+  };
+
+  const openStatusModal = (lead) => {
+    setStatusTarget(lead);
+    setNextStatus(Number(lead.status ?? STATUS.FreshLead));
+    setCancelReasonId(CANCELLATION_REASONS[0]?.id || 1);
+    setStatusComment('');
+  };
+
+  const handleConfirmStatus = async (e) => {
+    e.preventDefault();
+    if (!statusTarget || !onUpdateStatus) return;
+    try {
+      setStatusSaving(true);
+      const isCancel = Number(nextStatus) === STATUS.Cancellation;
+      const reasonObj = isCancel
+        ? CANCELLATION_REASONS.find((r) => r.id === Number(cancelReasonId))
+        : null;
+      const note = isCancel
+        ? statusComment.trim()
+          ? `${reasonObj?.reason || ''} — ${statusComment.trim()}`
+          : reasonObj?.reason || ''
+        : statusComment.trim();
+
+      await onUpdateStatus(
+        statusTarget.id,
+        Number(nextStatus),
+        isCancel ? Number(cancelReasonId) : null,
+        note
+      );
+      setStatusTarget(null);
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  const [selectedLeadHistory, setSelectedLeadHistory] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedLead?.id) {
+      setSelectedLeadHistory([]);
+      return;
+    }
+    CRM_API.getLeadHistory(selectedLead.id)
+      .then((items) => {
+        if (active) setSelectedLeadHistory(items || []);
+      })
+      .catch(() => {
+        if (active) setSelectedLeadHistory([]);
+      });
+    return () => { active = false; };
+  }, [selectedLead?.id, selectedLead?.status, selectedLead?.employeeId, selectedLead?.updated, selectedLead?.assigned]);
+
+  const timelineEvents = useMemo(() => {
+    return buildTimelineEvents(selectedLead, selectedLeadHistory);
+  }, [selectedLead, selectedLeadHistory]);
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px', minHeight: '85vh' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '16px 24px 32px', minHeight: '85vh' }}>
       {/* Simulation Header */}
-      <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(79, 70, 229, 0.1)', color: '#4F46E5', borderRadius: '20px', fontWeight: 'bold', fontSize: '13px', marginBottom: '8px' }}>
-          <Smartphone size={16} />
-          <span>نسخة العرض التفاعلية لتطبيق الجوال (Flutter Mobile App Interactive Demo)</span>
+      <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '6px 14px',
+            background: 'var(--primary-light)',
+            color: 'var(--primary)',
+            borderRadius: '999px',
+            fontWeight: 700,
+            fontSize: '0.8rem',
+            marginBottom: '6px',
+          }}
+        >
+          <Smartphone size={15} />
+          <span>تطبيق الجوال التفاعلي — Tourmove CRM Mobile</span>
         </div>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
-          يمكنك تجربة واجهات وسيرفسز تطبيق فلاتر (Pipeline, Duplicate Strategy, WhatsApp, Lead Management) مباشرة هنا!
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0 }}>
+          نفس ألوان وتصميمات وصلاحيات نظام الويب ({ROLE_LABELS[userRole] || 'User'})
         </p>
       </div>
 
       {/* Phone Mockup Frame */}
-      <div style={{
-        width: '390px',
-        height: '780px',
-        background: '#0F172A',
-        borderRadius: '48px',
-        padding: '12px',
-        boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.15)',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column'
-      }}>
-        {/* Dynamic Island / Speaker Notch */}
-        <div style={{
-          width: '120px',
-          height: '24px',
-          background: '#000',
-          borderRadius: '20px',
-          margin: '0 auto 8px auto',
+      <div
+        style={{
+          width: '396px',
+          maxWidth: '96vw',
+          height: '790px',
+          background: '#0f172a',
+          borderRadius: '44px',
+          padding: '11px',
+          boxShadow: '0 24px 56px -12px rgba(15, 23, 42, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.14)',
           position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 30
-        }}>
-          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#1e293b', marginRight: '6px' }} />
-          <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: '#334155' }} />
-        </div>
-
-        {/* Screen Area */}
-        <div style={{
-          flex: 1,
-          background: '#f8fafc',
-          borderRadius: '38px',
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          position: 'relative',
-          color: '#1e293b',
-          fontFamily: 'Cairo, sans-serif'
-        }}>
-          {/* Top Status & App Bar */}
-          <div style={{ background: '#ffffff', padding: '12px 16px 8px 16px', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        }}
+      >
+        {/* Dynamic Island */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '104px',
+            height: '24px',
+            background: '#020617',
+            borderRadius: '20px',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0 10px',
+          }}
+        >
+          <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#1e293b' }} />
+          <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#172554', border: '1px solid #3b82f6' }} />
+        </div>
+
+        {/* Mobile Screen */}
+        <div
+          style={{
+            flex: 1,
+            background: 'var(--bg-app)',
+            borderRadius: '34px',
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            position: 'relative',
+            direction: 'rtl',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {/* App Top Bar matching Sidebar/Navbar dark header */}
+          <div
+            style={{
+              padding: '44px 16px 14px',
+              background: 'var(--sidebar-bg, #161c2d)',
+              color: '#ffffff',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: '#4F46E5', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
-                  خ
-                </div>
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 'bold' }}>خالد توفيق (مدير)</div>
-                  <div style={{ fontSize: '10px', color: '#64748b' }}>Tourmove CRM Mobile</div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '10px', background: '#FEF3C7', color: '#B45309', padding: '2px 8px', borderRadius: '12px', fontWeight: 'bold' }}>
-                  ⚡ Demo Mode
+                <span style={{ fontSize: '1rem', fontWeight: 800 }}>Tourmove</span>
+                <span
+                  style={{
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '2px 7px',
+                    borderRadius: '6px',
+                    background: 'var(--primary)',
+                    color: '#fff',
+                  }}
+                >
+                  CRM
                 </span>
               </div>
+              <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '2px' }}>
+                {currentUser?.fullName} • {ROLE_LABELS[userRole] || 'User'}
+              </div>
             </div>
+
+            {effectiveTab === 'leads' && (
+              <button
+                onClick={openAddModal}
+                style={{
+                  background: 'var(--primary-gradient)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '10px',
+                  padding: '7px 11px',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontFamily: 'inherit',
+                }}
+              >
+                <Plus size={14} />
+                <span>إضافة</span>
+              </button>
+            )}
           </div>
 
-          {/* Screen Content Body */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
-            {/* 1. PIPELINE TAB */}
-            {activeTab === 'pipeline' && (
+          {/* Scrollable Body */}
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px' }}>
+            {/* TAB: LEADS */}
+            {effectiveTab === 'leads' && (
               <div>
-                {/* Horizontal Stages Pills */}
+                {/* Search */}
+                <div style={{ position: 'relative', marginBottom: '10px' }}>
+                  <Search
+                    size={15}
+                    style={{
+                      position: 'absolute',
+                      right: '11px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-muted)',
+                    }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="بحث بالاسم، الهاتف، المشروع..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="form-input"
+                    style={{ padding: '8px 34px 8px 10px', fontSize: '0.78rem', height: '36px' }}
+                  />
+                </div>
+
+                {/* Stage Pills */}
                 <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '8px' }}>
-                  {stagesList.map(st => {
-                    const count = leads.filter(l => l.status === st.id).length;
-                    const isSelected = selectedStage === st.id;
+                  {stageTabs.map((st) => {
+                    const isAct = stageFilter === st.id;
                     return (
                       <button
-                        key={st.id}
-                        onClick={() => setSelectedStage(st.id)}
+                        key={String(st.id)}
+                        onClick={() => setStageFilter(st.id)}
                         style={{
-                          padding: '6px 12px',
-                          borderRadius: '16px',
-                          border: isSelected ? `2px solid ${st.color}` : '1px solid #cbd5e1',
-                          background: isSelected ? `${st.color}15` : '#fff',
-                          color: isSelected ? st.color : '#475569',
-                          fontWeight: 'bold',
-                          fontSize: '11px',
+                          padding: '5px 11px',
+                          borderRadius: '999px',
+                          border: `1px solid ${isAct ? 'var(--primary)' : 'var(--border-color)'}`,
+                          background: isAct ? 'var(--primary)' : 'var(--bg-surface)',
+                          color: isAct ? '#fff' : 'var(--text-secondary)',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
                           whiteSpace: 'nowrap',
                           cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px'
+                          fontFamily: 'inherit',
                         }}
                       >
-                        <span>{st.name}</span>
-                        <span style={{ background: st.color, color: '#fff', borderRadius: '10px', padding: '1px 6px', fontSize: '10px' }}>
-                          {count}
-                        </span>
+                        {st.label}
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Stage Summary */}
-                {(() => {
-                  const stageLeads = leads.filter(l => l.status === selectedStage);
-                  const sumBudget = stageLeads.reduce((acc, l) => acc + (l.budget || 0), 0);
-                  return (
-                    <div style={{ background: '#f1f5f9', padding: '8px 12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 'bold', marginBottom: '10px' }}>
-                      <span>عدد الطلبات: {stageLeads.length}</span>
-                      <span style={{ color: '#4F46E5' }}>الإجمالي: {formatEGP(sumBudget)}</span>
-                    </div>
-                  );
-                })()}
-
-                {/* Leads in Current Stage */}
-                {leads.filter(l => l.status === selectedStage).length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 10px', color: '#94a3b8' }}>
-                    <p style={{ fontSize: '13px' }}>لا توجد طلبات في هذه المرحلة</p>
+                {/* Leads Cards */}
+                {filteredLeads.length === 0 ? (
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: '36px 16px',
+                      color: 'var(--text-muted)',
+                      fontSize: '0.8rem',
+                      background: 'var(--bg-surface)',
+                      borderRadius: '14px',
+                      border: '1px solid var(--border-color)',
+                    }}
+                  >
+                    لا يوجد عملاء مطابقون
                   </div>
                 ) : (
-                  leads.filter(l => l.status === selectedStage).map(lead => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {filteredLeads.map((lead) => {
+                      const sMeta = STATUS_META[lead.status] || STATUS_META[STATUS.FreshLead];
+                      const tMeta = TYPE_LEAD_META[lead.typeLead];
+                      return (
+                        <div
+                          key={lead.id}
+                          style={{
+                            background: 'var(--bg-surface)',
+                            borderRadius: '14px',
+                            padding: '12px',
+                            border: lead.isDuplicated ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
+                            boxShadow: 'var(--shadow-sm)',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '6px' }}>
+                            <div onClick={() => { setSelectedLeadId(lead.id); setLeadDetailTab('info'); }} style={{ cursor: 'pointer', flex: 1 }}>
+                              <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                                {lead.name}
+                              </div>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', direction: 'ltr', textAlign: 'right', marginTop: '2px' }}>
+                                {lead.phoneNumber}
+                              </div>
+                            </div>
+
+                            {/* Clickable Status Pill */}
+                            <button
+                              type="button"
+                              onClick={() => openStatusModal(lead)}
+                              title="تغيير الحالة وإضافة تعليق"
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                border: 'none',
+                                background: sMeta.bgColor,
+                                color: sMeta.color,
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                fontFamily: 'inherit',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <RefreshCw size={10} />
+                              <span>{sMeta.labelEn}</span>
+                            </button>
+                          </div>
+
+                          {/* Meta Badges */}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
+                            <span>🏢 {lead.projectName || 'غير محدد'}</span>
+                            <span>• 📡 {lead.channelName || 'غير محدد'}</span>
+                            <span>• 👤 {lead.employeeName || 'غير معيّن'}</span>
+                            <span>• {tMeta?.labelEn || 'Sale'}</span>
+                            {lead.budget ? <span>• 💰 {formatBudget(lead.budget)}</span> : null}
+                          </div>
+
+                          <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
+                            {formatTime12(lead.created)}
+                          </div>
+
+                          {/* Actions Row */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px solid var(--border-light)' }}>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <a
+                                href={`tel:${lead.phoneNumber}`}
+                                style={{
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  background: 'var(--bg-app)',
+                                  color: 'var(--text-primary)',
+                                  fontSize: '0.7rem',
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                <Phone size={12} /> اتصال
+                              </a>
+                              <a
+                                href={`https://wa.me/${(lead.phoneNumber || '').replace(/[^0-9]/g, '')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  background: 'rgba(16, 185, 129, 0.12)',
+                                  color: '#10b981',
+                                  fontSize: '0.7rem',
+                                  textDecoration: 'none',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                <MessageCircle size={12} /> واتساب
+                              </a>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              <button
+                                onClick={() => openEditModal(lead)}
+                                title="تعديل"
+                                style={{
+                                  padding: '5px 7px',
+                                  borderRadius: '8px',
+                                  border: 'none',
+                                  background: 'var(--primary-light)',
+                                  color: 'var(--primary)',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                }}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                              {isAdmin && onDeleteLead && (
+                                <button
+                                  onClick={() => onDeleteLead(lead.id)}
+                                  title="حذف"
+                                  style={{
+                                    padding: '5px 7px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: 'rgba(239, 68, 68, 0.12)',
+                                    color: '#ef4444',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: PROJECTS & GROUPS */}
+            {effectiveTab === 'projects' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  المجموعات ({groups.length}) والمشاريع ({projects.length})
+                </div>
+                {projects.map((p) => {
+                  const pLeads = leads.filter((l) => l.projectId === p.id).length;
+                  const grp = groups.find((g) => g.id === p.groupId);
+                  return (
                     <div
-                      key={lead.id}
-                      onClick={() => setSelectedLead(lead)}
+                      key={p.id}
                       style={{
-                        background: '#fff',
+                        background: 'var(--bg-surface)',
                         borderRadius: '12px',
-                        padding: '12px',
-                        marginBottom: '8px',
-                        boxShadow: '0 2px 5px rgba(0,0,0,0.04)',
-                        border: lead.isDuplicated ? '1.5px solid #ef4444' : '1px solid #e2e8f0',
-                        cursor: 'pointer'
+                        padding: '12px 14px',
+                        border: '1px solid var(--border-color)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                        <span style={{ fontWeight: 'bold', fontSize: '13px' }}>{lead.name}</span>
-                        {lead.isDuplicated && (
-                          <span style={{ background: '#FEE2E2', color: '#DC2626', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                            ⚠️ مكرر
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{p.name}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          <Layers size={11} /> {grp?.name || 'بدون مجموعة'}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          color: 'var(--primary)',
+                          background: 'var(--primary-light)',
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        {pLeads} عميل
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* TAB: CHANNELS */}
+            {effectiveTab === 'channels' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  القنوات ({channels.length})
+                </div>
+                {channels.map((ch) => {
+                  const cLeads = leads.filter((l) => l.channelId === ch.id).length;
+                  return (
+                    <div
+                      key={ch.id}
+                      style={{
+                        background: 'var(--bg-surface)',
+                        borderRadius: '12px',
+                        padding: '12px 14px',
+                        border: '1px solid var(--border-color)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>{ch.name}</span>
+                        {ch.isCampaign && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px',
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              color: '#f59e0b',
+                              background: 'rgba(245, 158, 11, 0.14)',
+                              padding: '2px 7px',
+                              borderRadius: '999px',
+                            }}
+                          >
+                            <Megaphone size={10} /> Campaign
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '4px' }}>
-                        📞 {lead.phoneNumber}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#475569', marginBottom: '6px' }}>
-                        🏢 {lead.projectName || 'بدون مشروع'}
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f1f5f9', paddingTop: '6px', fontSize: '11px' }}>
-                        <span style={{ color: '#10B981', fontWeight: 'bold' }}>{formatEGP(lead.budget)}</span>
-                        <span style={{ color: '#64748b' }}>👤 {lead.employeeName?.split(' ')[0] || 'غير مسند'}</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* 2. LEADS DIRECTORY TAB */}
-            {activeTab === 'leads' && (
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', background: '#fff', padding: '8px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', marginBottom: '10px' }}>
-                  <Search size={16} color="#94a3b8" />
-                  <input
-                    type="text"
-                    placeholder="بحث برقم الهاتف أو اسم العميل..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    style={{ border: 'none', outline: 'none', marginLeft: '8px', fontSize: '12px', width: '100%', fontFamily: 'inherit' }}
-                  />
-                </div>
-
-                {leads
-                  .filter(l => !searchQuery.trim() || l.name.includes(searchQuery) || l.phoneNumber.includes(searchQuery))
-                  .map(lead => (
-                    <div
-                      key={lead.id}
-                      onClick={() => setSelectedLead(lead)}
-                      style={{
-                        background: '#fff',
-                        borderRadius: '12px',
-                        padding: '12px',
-                        marginBottom: '8px',
-                        border: '1px solid #e2e8f0',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 'bold', fontSize: '13px' }}>{lead.name}</span>
-                        <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '10px', background: '#e0e7ff', color: '#4338ca', fontWeight: 'bold' }}>
-                          {stagesList.find(s => s.id === lead.status)?.name || 'جديد'}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                        {lead.phoneNumber} • {lead.projectName}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            )}
-
-            {/* 3. DUPLICATES STRATEGY TAB */}
-            {activeTab === 'duplicates' && (
-              <div>
-                <div style={{ background: '#EFF6FF', padding: '10px', borderRadius: '10px', border: '1px solid #BFDBFE', marginBottom: '12px' }}>
-                  <div style={{ fontWeight: 'bold', fontSize: '12px', color: '#1E40AF' }}>🛡️ نظام حماية التكرار (Duplicate Strategy)</div>
-                  <div style={{ fontSize: '11px', color: '#3B82F6' }}>
-                    تطبيق استراتيجية Strategy Pattern: Reassign vs Create New Lead
-                  </div>
-                </div>
-
-                {leads.filter(l => l.isDuplicated).length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 10px', color: '#10B981' }}>
-                    <CheckCircle2 size={36} style={{ margin: '0 auto 8px auto' }} />
-                    <p style={{ fontSize: '13px', fontWeight: 'bold' }}>لا توجد أرقام مكررة مسجلة حالياً</p>
-                  </div>
-                ) : (
-                  leads.filter(l => l.isDuplicated).map(lead => (
-                    <div key={lead.id} style={{ background: '#fff', borderRadius: '12px', padding: '12px', border: '1.5px solid #F87171', marginBottom: '10px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 'bold', fontSize: '13px', color: '#B91C1C' }}>⚠️ تنبيه تكرار رقم هاتف</span>
-                        <span style={{ fontSize: '10px', color: '#991B1B' }}>ID: {lead.id}</span>
-                      </div>
-                      <div style={{ fontSize: '12px', fontWeight: 'bold', marginTop: '6px' }}>{lead.name}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>الهاتف: {lead.phoneNumber}</div>
-                      <div style={{ fontSize: '11px', color: '#64748b' }}>المسؤول الحالي: {lead.employeeName}</div>
-
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '10px' }}>
-                        <button
-                          onClick={() => {
-                            onAssignEmployee(lead.id, 'emp-102');
-                            alert('تم تنفيذ ReassignLeadHandler وإسناد العميل إلى سارة عبد الرحمن!');
-                          }}
-                          style={{
-                            flex: 1,
-                            padding: '6px',
-                            background: '#3B82F6',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: '8px',
-                            fontSize: '10px',
-                            fontWeight: 'bold',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          🔄 إعادة إسناد (Reassign)
-                        </button>
-                        <button
-                          onClick={() => {
-                            onCreateLead({
-                              ...lead,
-                              name: `${lead.name} (طلب منفصل)`,
-                              isDuplicated: false,
-                            });
-                            alert('تم تنفيذ CreateNewleadHandelr وإنشاء عميل مستقل!');
-                          }}
-                          style={{
-                            flex: 1,
-                            padding: '6px',
-                            background: '#10B981',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: '8px',
-                            fontSize: '10px',
-                            fontWeight: 'bold',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          ➕ إنشاء جديد (Create)
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {/* 4. PROJECTS TAB */}
-            {activeTab === 'projects' && (
-              <div>
-                <div style={{ fontWeight: 'bold', fontSize: '13px', marginBottom: '10px' }}>المشاريع والكمبوندات العقارية</div>
-                {projects.map(proj => {
-                  const pCount = leads.filter(l => l.projectId === proj.id).length;
-                  return (
-                    <div key={proj.id} style={{ background: '#fff', borderRadius: '12px', padding: '12px', border: '1px solid #e2e8f0', marginBottom: '8px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 'bold', fontSize: '13px' }}>{proj.name}</span>
-                        <span style={{ fontSize: '10px', background: '#DBEAFE', color: '#1E40AF', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                          {pCount} عميل
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>📍 {proj.location}</div>
-                      <div style={{ fontSize: '11px', color: '#10B981', fontWeight: 'bold', marginTop: '4px' }}>
-                        يبدأ من: {formatEGP(proj.startingPrice)}
-                      </div>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--primary)' }}>
+                        {cLeads} عميل
+                      </span>
                     </div>
                   );
                 })}
               </div>
             )}
 
-            {/* 5. ANALYTICS TAB */}
-            {activeTab === 'analytics' && (
-              <div>
-                <div style={{ background: 'linear-gradient(135deg, #4F46E5, #7C3AED)', color: '#fff', padding: '14px', borderRadius: '14px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', opacity: 0.8 }}>إجمالي ميزانية المسار</div>
-                  <div style={{ fontSize: '20px', fontWeight: 'bold', margin: '4px 0 8px 0' }}>
-                    {formatEGP(leads.reduce((a, b) => a + (b.budget || 0), 0))}
+            {/* TAB: ANALYTICS */}
+            {effectiveTab === 'analytics' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <div style={{ background: 'var(--bg-surface)', padding: '12px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>إجمالي العملاء</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--primary)' }}>{leads.length}</div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: '8px' }}>
-                    <span>إجمالي العملاء: {leads.length}</span>
-                    <span>الحجوزات: {leads.filter(l => l.status === STATUS.Reservation).length}</span>
+                  <div style={{ background: 'var(--bg-surface)', padding: '12px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>حجوزات مؤكدة</div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10b981' }}>
+                      {leads.filter((l) => Number(l.status) === STATUS.Reservation).length}
+                    </div>
                   </div>
                 </div>
 
-                <div style={{ fontWeight: 'bold', fontSize: '13px', marginBottom: '8px' }}>توزيع مراحل المسار</div>
-                {stagesList.map(st => {
-                  const cnt = leads.filter(l => l.status === st.id).length;
-                  const pct = leads.length > 0 ? ((cnt / leads.length) * 100).toFixed(0) : 0;
-                  return (
-                    <div key={st.id} style={{ background: '#fff', padding: '8px 12px', borderRadius: '10px', marginBottom: '6px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px' }}>
-                        <span>{st.name} ({cnt})</span>
-                        <span style={{ fontWeight: 'bold', color: st.color }}>{pct}%</span>
+                <div style={{ background: 'var(--bg-surface)', padding: '14px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, marginBottom: '10px' }}>توزيع المراحل</div>
+                  {Object.values(STATUS_META).map((st) => {
+                    const count = leads.filter((l) => Number(l.status) === st.id).length;
+                    const pct = leads.length > 0 ? Math.round((count / leads.length) * 100) : 0;
+                    return (
+                      <div key={st.id} style={{ marginBottom: '8px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', marginBottom: '3px' }}>
+                          <span>{st.labelEn}</span>
+                          <span style={{ fontWeight: 700 }}>{count} ({pct}%)</span>
+                        </div>
+                        <div style={{ height: '6px', background: 'var(--bg-app)', borderRadius: '999px', overflow: 'hidden' }}>
+                          <div style={{ width: `${pct}%`, height: '100%', background: st.color }} />
+                        </div>
                       </div>
-                      <div style={{ height: '6px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${pct}%`, background: st.color }} />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
 
-          {/* Floating Action Button (New Lead) */}
-          <button
-            onClick={() => setIsAddLeadOpen(true)}
+          {/* Bottom Navigation Bar */}
+          <div
             style={{
-              position: 'absolute',
-              bottom: '64px',
-              left: '16px',
-              width: '44px',
-              height: '44px',
-              borderRadius: '50%',
-              background: '#4F46E5',
-              color: '#fff',
-              border: 'none',
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.4)',
+              height: '62px',
+              background: 'var(--bg-surface)',
+              borderTop: '1px solid var(--border-color)',
               display: 'flex',
+              justifyContent: 'space-around',
               alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              zIndex: 20
+              flexShrink: 0,
             }}
           >
-            <Plus size={22} />
-          </button>
-
-          {/* Bottom Mobile Navigation Bar */}
-          <div style={{
-            background: '#ffffff',
-            borderTop: '1px solid #e2e8f0',
-            display: 'flex',
-            justifyContent: 'space-around',
-            padding: '8px 4px 12px 4px',
-            zIndex: 10
-          }}>
-            {[
-              { id: 'pipeline', label: 'المسار', icon: Kanban },
-              { id: 'leads', label: 'العملاء', icon: Users },
-              { id: 'duplicates', label: 'التكرار', icon: ShieldAlert, badge: duplicateCount },
-              { id: 'projects', label: 'المشاريع', icon: Building2 },
-              { id: 'analytics', label: 'التحليلات', icon: BarChart3 },
-            ].map(tab => {
+            {navTabs.map((tab) => {
               const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
+              const isAct = effectiveTab === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => { setActiveTab(tab.id); setSelectedLeadId(null); }}
                   style={{
                     background: 'none',
                     border: 'none',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '2px',
-                    color: isActive ? '#4F46E5' : '#94a3b8',
+                    gap: '3px',
+                    color: isAct ? 'var(--primary)' : 'var(--text-muted)',
                     cursor: 'pointer',
                     position: 'relative',
                     fontFamily: 'inherit',
-                    padding: '2px 8px'
                   }}
                 >
                   <Icon size={18} />
-                  <span style={{ fontSize: '10px', fontWeight: isActive ? 'bold' : 'normal' }}>{tab.label}</span>
-                  {tab.badge > 0 && (
-                    <span style={{
-                      position: 'absolute',
-                      top: '-2px',
-                      right: '6px',
-                      background: '#ef4444',
-                      color: '#fff',
-                      fontSize: '9px',
-                      padding: '1px 5px',
-                      borderRadius: '10px',
-                      fontWeight: 'bold'
-                    }}>
+                  <span style={{ fontSize: '0.66rem', fontWeight: isAct ? 800 : 500 }}>{tab.label}</span>
+                  {tab.badge && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: '-4px',
+                        left: '-6px',
+                        background: '#ef4444',
+                        color: '#fff',
+                        fontSize: '0.58rem',
+                        fontWeight: 800,
+                        padding: '1px 5px',
+                        borderRadius: '999px',
+                      }}
+                    >
                       {tab.badge}
                     </span>
                   )}
@@ -521,236 +834,264 @@ export default function MobileSimulatorView({
             })}
           </div>
 
-          {/* MODAL 1: ADD NEW LEAD (Inside Phone) */}
-          {isAddLeadOpen && (
-            <div style={{
-              position: 'absolute',
-              inset: 0,
-              background: '#fff',
-              zIndex: 50,
-              display: 'flex',
-              flexDirection: 'column',
-              padding: '16px'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-                <span style={{ fontWeight: 'bold', fontSize: '14px' }}>إضافة عميل جديد (Create Lead)</span>
-                <button onClick={() => setIsAddLeadOpen(false)} style={{ border: 'none', background: 'none', fontSize: '13px', color: '#64748b', cursor: 'pointer' }}>
-                  إلغاء
+          {/* OVERLAY 1: Lead Preview (Read-only + Comments + Timeline) */}
+          {selectedLead && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'var(--bg-app)',
+                zIndex: 30,
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <div
+                style={{
+                  padding: '44px 14px 12px',
+                  background: 'var(--bg-surface)',
+                  borderBottom: '1px solid var(--border-color)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <button
+                  onClick={() => setSelectedLeadId(null)}
+                  style={{
+                    background: 'var(--bg-app)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '8px',
+                    padding: '6px',
+                    cursor: 'pointer',
+                    color: 'var(--text-primary)',
+                    display: 'inline-flex',
+                  }}
+                >
+                  <ArrowRight size={16} />
                 </button>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>{selectedLead.name}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', direction: 'ltr', textAlign: 'right' }}>
+                    {selectedLead.phoneNumber}
+                  </div>
+                </div>
               </div>
 
-              <form onSubmit={handleFormSubmit} style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {duplicateMatch && (
-                  <div style={{ background: '#FEE2E2', border: '1px solid #F87171', padding: '8px', borderRadius: '8px', fontSize: '11px', color: '#B91C1C', fontWeight: 'bold' }}>
-                    ⚠️ تنبيه تكرار: هذا الرقم مسجل بالفعل للعميل ({duplicateMatch.name})!
+              {/* Detail Tabs */}
+              <div style={{ display: 'flex', gap: '6px', padding: '8px 12px', background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-color)' }}>
+                {[
+                  { id: 'info', label: 'البيانات' },
+                  { id: 'comments', label: `التعليقات (${(selectedLead.comments || []).length})` },
+                  { id: 'timeline', label: `النشاط (${timelineEvents.length})` },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setLeadDetailTab(t.id)}
+                    style={{
+                      flex: 1,
+                      padding: '6px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: leadDetailTab === t.id ? 'var(--primary-light)' : 'transparent',
+                      color: leadDetailTab === t.id ? 'var(--primary)' : 'var(--text-secondary)',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px' }}>
+                {leadDetailTab === 'info' && (
+                  <div style={{ background: 'var(--bg-surface)', borderRadius: '12px', padding: '14px', border: '1px solid var(--border-color)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--text-muted)' }}>القناة</span>
+                      <strong>{selectedLead.channelName || 'غير محدد'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--text-muted)' }}>المشروع</span>
+                      <strong>{selectedLead.projectName || 'غير محدد'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--text-muted)' }}>مسؤول المبيعات</span>
+                      <strong>{selectedLead.employeeName || 'غير معيّن'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--text-muted)' }}>النوع / الميزانية</span>
+                      <strong>{TYPE_LEAD_META[selectedLead.typeLead]?.labelEn || 'Sale'} — {formatBudget(selectedLead.budget)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--text-muted)' }}>تاريخ الإنشاء</span>
+                      <strong dir="ltr">{formatTime12(selectedLead.created)}</strong>
+                    </div>
                   </div>
                 )}
 
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>اسم العميل *</label>
-                  <input
-                    type="text"
-                    required
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    placeholder="م. أحمد الشربيني"
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'inherit' }}
-                  />
-                </div>
+                {leadDetailTab === 'comments' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!commentInput.trim()) return;
+                        await onAddComment(selectedLead.id, commentInput.trim(), currentUser?.fullName);
+                        setCommentInput('');
+                      }}
+                      style={{ display: 'flex', gap: '6px' }}
+                    >
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="أضف تعليقاً..."
+                        value={commentInput}
+                        onChange={(e) => setCommentInput(e.target.value)}
+                        style={{ flex: 1, height: '36px', fontSize: '0.78rem' }}
+                      />
+                      <button type="submit" className="btn btn-primary btn-sm">
+                        <Send size={13} />
+                      </button>
+                    </form>
 
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>رقم الهاتف *</label>
-                  <input
-                    type="tel"
-                    required
-                    value={formPhone}
-                    onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="01001234567"
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'inherit' }}
-                  />
-                </div>
+                    {[...(selectedLead.comments || [])]
+                      .sort((a, b) => new Date(b.createdAt || b.created || 0) - new Date(a.createdAt || a.created || 0))
+                      .map((c, idx) => (
+                        <div key={c.id || idx} style={{ background: 'var(--bg-surface)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '4px' }}>
+                            <strong style={{ color: 'var(--text-primary)' }}>{c.author || 'المستخدم'}</strong>
+                            <span dir="ltr">{formatTime12(c.createdAt || c.created)}</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem' }}>{c.text}</div>
+                        </div>
+                      ))}
+                  </div>
+                )}
 
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>المشروع العقاري *</label>
-                  <select
-                    value={formProject}
-                    onChange={(e) => setFormProject(e.target.value)}
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'inherit' }}
-                  >
-                    {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>قناة التسويق *</label>
-                  <select
-                    value={formChannel}
-                    onChange={(e) => setFormChannel(e.target.value)}
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'inherit' }}
-                  >
-                    {channels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>الميزانية المقترحة (ج.م)</label>
-                  <input
-                    type="number"
-                    value={formBudget}
-                    onChange={(e) => setFormBudget(e.target.value)}
-                    placeholder="7500000"
-                    style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'inherit' }}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  style={{
-                    marginTop: 'auto',
-                    padding: '10px',
-                    background: '#4F46E5',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '10px',
-                    fontWeight: 'bold',
-                    fontSize: '13px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  حفظ وتسجيل في النظام
-                </button>
-              </form>
+                {leadDetailTab === 'timeline' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {timelineEvents.map((evt) => (
+                      <div key={evt.id} style={{ background: 'var(--bg-surface)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Sparkles size={13} />
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: '0.76rem', fontWeight: 700 }}>{evt.action}</div>
+                          <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                            <span><User size={10} /> {evt.by}</span>
+                            <span dir="ltr">{formatClock12(evt.date)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
-          {/* MODAL 2: LEAD DETAILS (Inside Phone) */}
-          {selectedLead && (
-            <div style={{
-              position: 'absolute',
-              inset: 0,
-              background: '#fff',
-              zIndex: 50,
-              display: 'flex',
-              flexDirection: 'column',
-              padding: '16px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px', marginBottom: '12px' }}>
-                <button onClick={() => setSelectedLead(null)} style={{ border: 'none', background: 'none', display: 'flex', alignItems: 'center', gap: '4px', color: '#4F46E5', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>
-                  <ChevronLeft size={16} /> رجوع
-                </button>
-                <span style={{ fontSize: '13px', fontWeight: 'bold' }}>تفاصيل العميل</span>
-              </div>
-
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ fontWeight: 'bold', fontSize: '16px', marginBottom: '4px' }}>{selectedLead.name}</div>
-                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px' }}>{selectedLead.phoneNumber}</div>
-
-                {/* 1-Tap Quick Actions */}
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-                  <a
-                    href={`tel:${selectedLead.phoneNumber}`}
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      background: '#3B82F6',
-                      color: '#fff',
-                      padding: '8px',
-                      borderRadius: '8px',
-                      textDecoration: 'none',
-                      fontSize: '12px',
-                      fontWeight: 'bold'
-                    }}
-                  >
-                    <Phone size={14} /> اتصال هاتفي
-                  </a>
-                  <a
-                    href={`https://wa.me/2${selectedLead.phoneNumber.replace(/\s+/g, '')}?text=${encodeURIComponent(`مرحباً ${selectedLead.name}`)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      background: '#10B981',
-                      color: '#fff',
-                      padding: '8px',
-                      borderRadius: '8px',
-                      textDecoration: 'none',
-                      fontSize: '12px',
-                      fontWeight: 'bold'
-                    }}
-                  >
-                    <MessageCircle size={14} /> واتساب
-                  </a>
-                </div>
-
-                {/* Change Stage */}
-                <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: 'bold', marginBottom: '6px' }}>تحديث المرحلة في المسار:</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {stagesList.map(st => (
-                      <button
-                        key={st.id}
-                        onClick={() => {
-                          onUpdateStatus(selectedLead.id, st.id);
-                          setSelectedLead(prev => ({ ...prev, status: st.id }));
-                        }}
-                        style={{
-                          padding: '4px 8px',
-                          borderRadius: '6px',
-                          border: selectedLead.status === st.id ? `2px solid ${st.color}` : '1px solid #cbd5e1',
-                          background: selectedLead.status === st.id ? st.color : '#fff',
-                          color: selectedLead.status === st.id ? '#fff' : '#475569',
-                          fontSize: '10px',
-                          fontWeight: 'bold',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {st.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Timeline Comments */}
-                <div style={{ fontSize: '12px', fontWeight: 'bold', marginBottom: '6px' }}>سجل الملاحظات والنشاط (Timeline):</div>
-                <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-                  <input
-                    type="text"
-                    value={commentInput}
-                    onChange={(e) => setCommentInput(e.target.value)}
-                    placeholder="أضف ملاحظة أو تقرير اتصال..."
-                    style={{ flex: 1, padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', fontFamily: 'inherit' }}
-                  />
-                  <button
-                    onClick={() => {
-                      if (!commentInput.trim()) return;
-                      onAddComment(selectedLead.id, commentInput.trim(), 'خالد توفيق');
-                      setSelectedLead(prev => ({
-                        ...prev,
-                        comments: [{ id: Date.now(), comment: commentInput.trim(), author: 'خالد توفيق', createdAt: new Date().toISOString() }, ...(prev.comments || [])]
-                      }));
-                      setCommentInput('');
-                    }}
-                    style={{ padding: '6px 12px', background: '#4F46E5', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', cursor: 'pointer', fontWeight: 'bold' }}
-                  >
-                    إضافة
+          {/* OVERLAY 2: Create / Edit Lead */}
+          {isAddOpen && (
+            <div style={{ position: 'absolute', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 40, display: 'flex', alignItems: 'flex-end' }}>
+              <div style={{ width: '100%', maxHeight: '90%', background: 'var(--bg-surface)', borderRadius: '22px 22px 0 0', padding: '18px 16px', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800 }}>
+                    {editingLead ? 'تعديل بيانات العميل' : 'إضافة عميل جديد'}
+                  </h4>
+                  <button onClick={() => setIsAddOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                    <X size={18} />
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {(selectedLead.comments || []).map((cm, idx) => (
-                    <div key={idx} style={{ background: '#f8fafc', padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '11px' }}>
-                      <div style={{ fontWeight: 'bold', color: '#475569', marginBottom: '2px' }}>{cm.author || 'المستخدم'}</div>
-                      <div style={{ color: '#1e293b' }}>{cm.comment}</div>
-                    </div>
-                  ))}
+                {formError && (
+                  <div style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontSize: '0.75rem', marginBottom: '10px', fontWeight: 600 }}>
+                    {formError}
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveForm} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <input type="text" required placeholder="اسم العميل *" value={formName} onChange={(e) => setFormName(e.target.value)} className="form-input" style={{ fontSize: '0.8rem', height: '38px' }} />
+                  <input type="text" required placeholder="رقم الهاتف (مثال: +2010...) *" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} className="form-input" style={{ fontSize: '0.8rem', height: '38px', direction: 'ltr', textAlign: 'right' }} />
+
+                  <select required value={formProject} onChange={(e) => { setFormProject(e.target.value); if (!isSalesRep) setFormEmployee(''); }} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                    <option value="">-- اختر المشروع * --</option>
+                    {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+
+                  <select required value={formChannel} onChange={(e) => setFormChannel(e.target.value)} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                    <option value="">-- اختر القناة * --</option>
+                    {(editingLead ? channels : creatableChannels).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+
+                  <select required value={formType} onChange={(e) => setFormType(Number(e.target.value))} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                    <option value={TYPE_LEAD.Sale}>شراء (Sale)</option>
+                    <option value={TYPE_LEAD.Rent}>إيجار (Rent)</option>
+                  </select>
+
+                  <input type="number" placeholder="الميزانية (اختياري)" value={formBudget} onChange={(e) => setFormBudget(e.target.value)} className="form-input" style={{ fontSize: '0.8rem', height: '38px' }} />
+
+                  {!isSalesRep && (
+                    <select value={formEmployee} onChange={(e) => setFormEmployee(e.target.value)} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                      <option value="">{isMarketer && !editingLead ? 'بدون إسناد (يُسند لك تلقائياً)' : '-- اختر مسؤول المبيعات --'}</option>
+                      {(() => {
+                        const selProj = projects.find((p) => Number(p.id) === Number(formProject));
+                        const memberIds = new Set([...(selProj?.employeesIds || []), ...(selProj?.teamLeadersIds || [])]);
+                        const projEmps = selProj
+                          ? employees.filter((emp) => memberIds.has(emp.id) || (selProj.groupId && Number(emp.groupId) === Number(selProj.groupId)))
+                          : employees;
+                        return projEmps.map((emp) => <option key={emp.id} value={emp.id}>{emp.name}</option>);
+                      })()}
+                    </select>
+                  )}
+
+                  <button type="submit" disabled={formSubmitting} className="btn btn-primary" style={{ marginTop: '6px', justifyContent: 'center' }}>
+                    {formSubmitting ? 'جاري الحفظ...' : editingLead ? 'حفظ التعديلات' : 'إضافة العميل'}
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* OVERLAY 3: Quick Status + Comment */}
+          {statusTarget && (
+            <div style={{ position: 'absolute', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 45, display: 'flex', alignItems: 'flex-end' }}>
+              <div style={{ width: '100%', background: 'var(--bg-surface)', borderRadius: '22px 22px 0 0', padding: '18px 16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 800 }}>تغيير حالة العميل</h4>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{statusTarget.name}</span>
+                  </div>
+                  <button onClick={() => setStatusTarget(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                    <X size={18} />
+                  </button>
                 </div>
+
+                <form onSubmit={handleConfirmStatus} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <select value={nextStatus} onChange={(e) => setNextStatus(Number(e.target.value))} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                    {Object.values(STATUS_META).map((s) => <option key={s.id} value={s.id}>{s.labelEn}</option>)}
+                  </select>
+
+                  {Number(nextStatus) === STATUS.Cancellation && (
+                    <select value={cancelReasonId} onChange={(e) => setCancelReasonId(Number(e.target.value))} className="form-select" style={{ fontSize: '0.8rem', height: '38px' }}>
+                      {CANCELLATION_REASONS.map((r) => <option key={r.id} value={r.id}>{r.reason}</option>)}
+                    </select>
+                  )}
+
+                  <textarea
+                    rows={2}
+                    placeholder="أضف تعليقاً أو ملاحظة (اختياري)..."
+                    value={statusComment}
+                    onChange={(e) => setStatusComment(e.target.value)}
+                    className="form-textarea"
+                    style={{ fontSize: '0.78rem' }}
+                  />
+
+                  <button type="submit" disabled={statusSaving} className="btn btn-primary" style={{ justifyContent: 'center' }}>
+                    {statusSaving ? 'جاري الحفظ...' : 'حفظ الحالة'}
+                  </button>
+                </form>
               </div>
             </div>
           )}
@@ -759,4 +1100,3 @@ export default function MobileSimulatorView({
     </div>
   );
 }
-

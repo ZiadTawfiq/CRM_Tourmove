@@ -2,11 +2,8 @@
 {
     public enum LeadHistoryAction
     {
-        AssignedToSalesRep,
-        ChannelChanged,
-        ProjectChanged,
-        StatusChanged,
-        TypeChanged
+      Create,
+      Update
     }
 
     public class LeadHistory
@@ -18,6 +15,7 @@
 
         public LeadHistoryAction Action { get; set; }
 
+        public string? PropertyName { get; set; }
         public string? OldValue { get; set; }
         public string? NewValue { get; set; }
 

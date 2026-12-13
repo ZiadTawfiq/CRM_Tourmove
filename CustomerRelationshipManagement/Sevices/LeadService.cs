@@ -1,3 +1,4 @@
+using CustomerRelationshipManagement.Design;
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
 using CustomerRelationshipManagement.LeadStatusHandler;
@@ -9,8 +10,8 @@ namespace CustomerRelationshipManagement.Sevices
 {
     // <summary> cohesive service for managing leads, including creation, deletion, filtering, and status updates
     // and apply strategy pattern for handling different lead statuses. It also includes functionality for assigning leads to sales representatives and managing duplicate leads.
-    // and implement OCP   </summary>
-    public class LeadService(ILeadRepository repository, IProjectRepository projectRepository,IEnumerable<ILeadStatusHandler> statusHandlers , ILeadAssignmentService leadAssignmentService, IEmployeeService employeeService ,IleadDuplicateService leadDuplicateService) : ILeadService
+    // and implement OCP and seperate concerns  </summary>
+    public class LeadService(ILeadRepository repository, IUnitOfWork _unitOfWork ,IleadHistoryService  ileadHistoryService ,IProjectRepository projectRepository,IGroupRepository groupRepository,IEnumerable<ILeadStatusHandler> statusHandlers , ILeadAssignmentService leadAssignmentService, IEmployeeService employeeService ,IleadDuplicateService leadDuplicateService) : ILeadService
     {
         private readonly IEnumerable<ILeadStatusHandler> _statusHandlers = statusHandlers;
 
@@ -20,14 +21,47 @@ namespace CustomerRelationshipManagement.Sevices
             int groupId)
         {
             var loginUser = await employeeService.GetCurrentUserAsync();
+            var group = await groupRepository.GetByIdAsync(groupId);
 
-            // Admin has full access. Other employees can only work
-            // within their own group.
+            // Admin and Marketer have cross-group access; TeamLeader/SalesRep must belong to the group.
+            var belongsToGroup = loginUser.GroupId == groupId ||
+                (group != null && (group.TeamLeadersIds.Contains(loginUser.Id) || group.EmployeesIds.Contains(loginUser.Id)));
+
             if (loginUser.Role != Role.Admin &&
-                loginUser.GroupId != groupId)
+                loginUser.Role != Role.Marketer &&
+                !belongsToGroup)
             {
                 throw new UnauthorizedAccessException(
                     "You are not allowed to access this group.");
+            }
+
+            if (string.IsNullOrWhiteSpace(createLeadDto.Name))
+                throw new ArgumentException("Name is required.");
+
+            if (string.IsNullOrWhiteSpace(createLeadDto.PhoneNumber))
+                throw new ArgumentException("Phone number is required.");
+
+            if (createLeadDto.ProjectId <= 0)
+                throw new ArgumentException("Project is required.");
+
+            if (!createLeadDto.ChannelId.HasValue || createLeadDto.ChannelId.Value <= 0)
+                throw new ArgumentException("Channel is required.");
+
+            if (!Enum.IsDefined(typeof(TypeLead), createLeadDto.TypeLead))
+                throw new ArgumentException("Lead type is required.");
+
+            // SalesRep is always assigned their own leads; Marketer gets the lead if unassigned.
+            if (loginUser.Role == Role.SalesRep)
+            {
+                createLeadDto.EmployeeId = loginUser.Id;
+            }
+            else if (loginUser.Role == Role.Marketer && string.IsNullOrWhiteSpace(createLeadDto.EmployeeId))
+            {
+                createLeadDto.EmployeeId = loginUser.Id;
+            }
+            else if (string.IsNullOrWhiteSpace(createLeadDto.EmployeeId))
+            {
+                throw new ArgumentException("Employee assignment is required.");
             }
 
             // Check if the phone number exists in the requested group.
@@ -37,13 +71,20 @@ namespace CustomerRelationshipManagement.Sevices
             // Duplicate found in the same group.
             if (existingLead != null)
             {
-                // SalesRep cannot create duplicate leads.
-                if (loginUser.Role == Role.SalesRep)
+                // If the lead is already assigned to the current user, do not create a duplicate record.
+                if (existingLead.EmployeeId == loginUser.Id)
                 {
-                    await leadDuplicateService.DuplicateLead(existingLead.Id);
+                    throw new InvalidOperationException(
+                        "هذا العميل مسجل معك بالفعل، لا يمكن إضافته كتكرار.");
+                }
+
+                // SalesRep and Marketer cannot create duplicate leads directly; add to duplicates queue.
+                if (loginUser.Role == Role.SalesRep || loginUser.Role == Role.Marketer)
+                {
+                    await leadDuplicateService.DuplicateLead(existingLead.Id, createLeadDto);
 
                     throw new InvalidOperationException(
-                        "A lead with this phone number already exists in your group.");
+                        "هذا الرقم مسجل بالفعل، سيتم مراجعة العميل.");
                 }
 
                 // Admin and TeamLeader can review the duplicate.
@@ -52,7 +93,7 @@ namespace CustomerRelationshipManagement.Sevices
                 {
                     // Create duplicate request and get its ID.
                     var duplicateRequestId =
-                        await leadDuplicateService.DuplicateLead(existingLead.Id);
+                        await leadDuplicateService.DuplicateLead(existingLead.Id, createLeadDto);
                     if (createLeadDto.EmployeeId == null)
                     {
                         throw new InvalidOperationException(
@@ -75,11 +116,12 @@ namespace CustomerRelationshipManagement.Sevices
                 Name = createLeadDto.Name,
                 PhoneNumber = createLeadDto.PhoneNumber,
                 EmployeeId = createLeadDto.EmployeeId,
-                ChannelId = createLeadDto.ChannelId,
+                ChannelId = createLeadDto.ChannelId.Value,
                 Budget = createLeadDto.Budget,
                 Status = Status.FreshLead,
                 TypeLead = createLeadDto.TypeLead,
                 Created = DateTime.UtcNow,
+                Assigned = !string.IsNullOrWhiteSpace(createLeadDto.EmployeeId) ? DateTime.UtcNow : null,
 
                 LeadGroups = new List<LeadGroup>
         {
@@ -101,7 +143,28 @@ namespace CustomerRelationshipManagement.Sevices
 
             await repository.CreateAsync(newLead);
 
-            return MapToDto(newLead);
+            await ileadHistoryService.CreateChangeHistory(new CreateLeadHistoryDto
+            {
+                LeadId = newLead.Id,
+                Action = LeadHistoryAction.Create,
+                PropetyName = "Lead",
+                NewValue = newLead.Name,
+            });
+            if (!string.IsNullOrWhiteSpace(newLead.EmployeeId) && newLead.EmployeeId != loginUser.Id)
+            {
+                await ileadHistoryService.CreateChangeHistory(new CreateLeadHistoryDto
+                {
+                    LeadId = newLead.Id,
+                    Action = LeadHistoryAction.Update,
+                    PropetyName = "EmployeeId",
+                    OldValue = null,
+                    NewValue = newLead.EmployeeId,
+                });
+            }
+            await _unitOfWork.SaveChangesAsync();
+
+            var createdLead = await repository.GetByIdAsync(newLead.Id) ?? newLead;
+            return MapToDto(createdLead);
         }
 
         public async Task DeleteAsync(int id)
@@ -157,22 +220,37 @@ namespace CustomerRelationshipManagement.Sevices
             if (lead == null)
                 throw new KeyNotFoundException("Lead not found");
 
+            var oldEmployeeId = lead.EmployeeId;
+
             // Update basic information
             lead.Name = dto.Name;
             lead.PhoneNumber = dto.PhoneNumber;
             lead.Budget = dto.Budget;
             lead.EmployeeId = dto.EmployeeId;
-            lead.ChannelId = dto.ChannelId;
+            if (oldEmployeeId != dto.EmployeeId)
+            {
+                lead.Assigned = string.IsNullOrWhiteSpace(dto.EmployeeId) ? null : DateTime.UtcNow;
+                await ileadHistoryService.CreateChangeHistory(new CreateLeadHistoryDto
+                {
+                    LeadId = lead.Id,
+                    Action = LeadHistoryAction.Update,
+                    PropetyName = "EmployeeId",
+                    OldValue = oldEmployeeId,
+                    NewValue = dto.EmployeeId,
+                });
+            }
+            if (dto.ChannelId.HasValue && dto.ChannelId.Value > 0)
+                lead.ChannelId = dto.ChannelId.Value;
             lead.TypeLead = dto.TypeLead;
 
-            // Change specific project
-            if (dto.OldProjectId.HasValue && dto.NewProjectId.HasValue)
+            // Change specific project only when the project actually changed
+            if (dto.OldProjectId.HasValue && dto.NewProjectId.HasValue && dto.OldProjectId.Value != dto.NewProjectId.Value)
             {
                 var leadProject = lead.ProjectLeads
-                    .FirstOrDefault(lp => lp.ProjectId == dto.OldProjectId);
+                    .FirstOrDefault(lp => lp.ProjectId == dto.OldProjectId.Value);
 
                 if (leadProject == null)
-                    throw new Exception("Lead is not associated with this project");
+                    throw new ArgumentException("Lead is not associated with this project");
 
                 var newProjectExists = await projectRepository.CheckExistenceProject(dto.NewProjectId.Value);
 
@@ -180,12 +258,18 @@ namespace CustomerRelationshipManagement.Sevices
                     throw new KeyNotFoundException("New project not found");
 
                 var alreadyLinked = lead.ProjectLeads
-                    .Any(lp => lp.ProjectId == dto.NewProjectId);
+                    .Any(lp => lp.ProjectId == dto.NewProjectId.Value);
 
                 if (alreadyLinked)
-                    throw new Exception("Lead is already associated with this project");
+                    throw new ArgumentException("Lead is already associated with this project");
 
-                leadProject.ProjectId = dto.NewProjectId.Value;
+                // ProjectLead uses composite PK (ProjectId, LeadId), so replace instead of mutating key
+                lead.ProjectLeads.Remove(leadProject);
+                lead.ProjectLeads.Add(new ProjectLead
+                {
+                    LeadId = lead.Id,
+                    ProjectId = dto.NewProjectId.Value
+                });
             }
 
             lead.Updated = DateTime.UtcNow;
@@ -196,22 +280,51 @@ namespace CustomerRelationshipManagement.Sevices
 
         public async Task UpdateLeadStatus(int leadId, Status status, CreateCommentDto notes)
         {
-            var lead = await repository.GetByIdAsync(leadId);
-            if (lead == null)
+            await _unitOfWork.BeginTransactionAsync();
+            try
             {
-                throw new Exception($"Lead with ID {leadId} not found.");
+                var lead = await repository.GetByIdAsync(leadId);
+                if (lead == null)
+                {
+                    throw new Exception($"Lead with ID {leadId} not found.");
+                }
+                var oldStatus = lead.Status.ToString();
+
+                var statusHandler = _statusHandlers.FirstOrDefault(h => h.status == status);
+                if (statusHandler == null)
+                {
+                    throw new Exception($"No handler found for status {status}.");
+                }
+                await statusHandler.HandleAsync(lead, notes);
+
+                await ileadHistoryService.CreateChangeHistory(
+                    new CreateLeadHistoryDto
+                    {
+                        Action = LeadHistoryAction.Update,
+                        PropetyName = "Status",
+                        LeadId = leadId,
+                        OldValue = oldStatus,
+                        NewValue = status.ToString(),
+                    });
+
+                await _unitOfWork.SaveChangesAsync();
+                await _unitOfWork.CommitAsync(); 
+            
             }
-            var statusHandler = _statusHandlers.FirstOrDefault(h => h.status == status);
-            if (statusHandler == null)
+            catch
             {
-                throw new Exception($"No handler found for status {status}.");
+                await _unitOfWork.RollbackAsync();
+                throw;
+
+
             }
-            await statusHandler.HandleAsync(lead, notes);
-            await repository.SaveChangesAsync();
 
         }
         private static LeadDto MapToDto(Lead lead)
         {
+            var latestDuplicate = lead.LeadDuplicates?
+                .OrderByDescending(d => d.CreatedAt)
+                .FirstOrDefault();
 
             return new LeadDto
             {
@@ -219,15 +332,35 @@ namespace CustomerRelationshipManagement.Sevices
                 Name = lead.Name,
                 PhoneNumber = lead.PhoneNumber,
                 Status = lead.Status,
+                ProjectId = lead.ProjectLeads.FirstOrDefault()?.ProjectId ?? 0,
                 ProjectNames = lead.ProjectLeads
-                .Select(lp => lp.Project.Name)
-                .ToList(),
-                ChannelName = lead.Channel?.Name,
+                    .Where(lp => lp.Project != null)
+                    .Select(lp => lp.Project.Name)
+                    .ToList(),
+                EmployeeId = lead.EmployeeId,
                 EmployeeName = lead.Employee?.Name,
+                ChannelId = lead.ChannelId,
+                ChannelName = lead.Channel?.Name,
                 Budget = lead.Budget,
                 TypeLead = lead.TypeLead,
                 Created = lead.Created,
-
+                Updated = lead.Updated ?? lead.Created,
+                Assigned = lead.Assigned,
+                IsDuplicated = lead.IsDuplicated,
+                DuplicateAttemptedByRole = latestDuplicate?.AttemptedByEmployee?.Role.ToString(),
+                DuplicateAttemptedById = latestDuplicate?.AttemptedByEmployeeId,
+                Comments = lead.Comments?
+                    .OrderByDescending(c => c.CreatedAt)
+                    .Select(c => new CommentDto
+                    {
+                        Id = c.Id,
+                        Text = c.Text ?? string.Empty,
+                        CreatedAt = c.CreatedAt,
+                        EmployeeId = c.EmployeeId,
+                        EmployeeName = c.Employee?.Name,
+                        LeadId = c.LeadId,
+                    })
+                    .ToList(),
             };
         }
 
@@ -236,7 +369,7 @@ namespace CustomerRelationshipManagement.Sevices
           await repository.SaveChangesAsync();
         }
 
-        public async Task AssignLeadsToSalesRep(List<int> leadIds, int salesRepId)
+        public async Task AssignLeadsToSalesRep(List<int> leadIds, string salesRepId)
         {
            await leadAssignmentService.Assign(leadIds, salesRepId);
         }
@@ -244,6 +377,13 @@ namespace CustomerRelationshipManagement.Sevices
         public async Task<List<LeadComparisonDto>> GetLeadsThatSalesTriedToDublicateByProject(List<int> ProjectIds, DateTime? startDate, DateTime? endDate)
         {
             return await leadDuplicateService.ListDuplicateLeadsByProjectIdsAsync(ProjectIds, startDate, endDate);
+        }
+
+        public async Task<bool> GetLeadsForSalesRep(string phoneNumber)
+        {
+            var loginUser = await employeeService.GetCurrentUserAsync();
+            return await repository.GetLeadsQuery()
+                .AnyAsync(l => l.EmployeeId == loginUser.Id && l.PhoneNumber == phoneNumber);
         }
     }
 }
