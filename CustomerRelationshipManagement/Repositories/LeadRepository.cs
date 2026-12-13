@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CustomerRelationshipManagement.Repositories
 {
-    public class LeadRepository(AppDbContext dbContext) : ILeadRepository
+    public class LeadRepository(AppDbContext dbContext ) : ILeadRepository
     {
         public async Task CreateAsync(Lead lead)
         {
@@ -132,6 +132,20 @@ namespace CustomerRelationshipManagement.Repositories
                 .Where(l => !l.Channel.IsCampaign)
                 .ToListAsync();
             return noCampaignLeads;
+        }
+
+        public async Task<List<Lead>> GetLeadsForSalesRep(string userId)
+        {
+            return await dbContext.Leads
+                .Where(l => l.EmployeeId == userId)
+                .ToListAsync();
+        }
+
+        public async Task<List<Lead>> GetLeadsForTeamLeader(List<int> groupIds)
+        {
+            return await dbContext.Leads
+                .Where(l => l.LeadGroups.Any(lg => groupIds.Contains(lg.GroupId ?? 0)))
+                .ToListAsync();
         }
     }
 }

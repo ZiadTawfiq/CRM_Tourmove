@@ -17,6 +17,9 @@ namespace CustomerRelationshipManagement.Sevices
         Task UpdateLeadStatus(int leadId , Status status, CreateCommentDto notes);
         Task SaveChangesAsync(); 
         Task<bool> GetLeadsForSalesRep(string phoneNumber);
+        Task<List<LeadDto>> GetLeadsForSalesRep();
+        Task<List<LeadDto>> GetLeadsForTeamLeader();
+
 
     }
 }

@@ -16,6 +16,8 @@ namespace CustomerRelationshipManagement.Repositories
         Task<List<Comment>> GetCommentsForLead(int leadId);
         IQueryable<Lead> GetLeadsQuery();
         Task<List<Lead>> GetCampaignLeadsAsync();
+        Task<List<Lead>> GetLeadsForSalesRep(string userId);
+        Task<List<Lead>> GetLeadsForTeamLeader(List<int> groupIds);
 
     }
 }

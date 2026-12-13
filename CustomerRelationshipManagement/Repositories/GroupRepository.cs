@@ -70,5 +70,14 @@ namespace CustomerRelationshipManagement.Repositories
         {
             await dbContext.SaveChangesAsync();
         }
+
+        public async Task<List<int>> GetGroupsForTeamLeaderAsync(string teamLeaderId)
+        {
+           return await dbContext.Groups
+                .Include(g => g.Projects)
+                .Where(g => g.TeamLeadersIds.Contains(teamLeaderId))
+                .Select(g => g.Id)
+                .ToListAsync();
+        }
     }
 }

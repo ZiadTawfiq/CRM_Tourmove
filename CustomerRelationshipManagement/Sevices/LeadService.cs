@@ -11,7 +11,7 @@ namespace CustomerRelationshipManagement.Sevices
     // <summary> cohesive service for managing leads, including creation, deletion, filtering, and status updates
     // and apply strategy pattern for handling different lead statuses. It also includes functionality for assigning leads to sales representatives and managing duplicate leads.
     // and implement OCP and seperate concerns  </summary>
-    public class LeadService(ILeadRepository repository, IUnitOfWork _unitOfWork ,IleadHistoryService  ileadHistoryService ,IProjectRepository projectRepository,IGroupRepository groupRepository,IEnumerable<ILeadStatusHandler> statusHandlers , ILeadAssignmentService leadAssignmentService, IEmployeeService employeeService ,IleadDuplicateService leadDuplicateService) : ILeadService
+    public class LeadService(ILeadRepository repository, IUnitOfWork _unitOfWork, IleadHistoryService ileadHistoryService, IProjectRepository projectRepository, IGroupRepository groupRepository, IEnumerable<ILeadStatusHandler> statusHandlers, ILeadAssignmentService leadAssignmentService, IEmployeeService employeeService, IleadDuplicateService leadDuplicateService) : ILeadService
     {
         private readonly IEnumerable<ILeadStatusHandler> _statusHandlers = statusHandlers;
 
@@ -384,6 +384,30 @@ namespace CustomerRelationshipManagement.Sevices
             var loginUser = await employeeService.GetCurrentUserAsync();
             return await repository.GetLeadsQuery()
                 .AnyAsync(l => l.EmployeeId == loginUser.Id && l.PhoneNumber == phoneNumber);
+        }
+
+        public async Task<List<LeadDto>> GetLeadsForSalesRep()
+        {
+
+            var user = await employeeService.GetCurrentUserAsync();
+
+            var leads = await repository.GetLeadsForSalesRep(user.Id);
+
+            return leads.Select(MapToDto).ToList();
+
+        }
+
+        public async Task<List<LeadDto>> GetLeadsForTeamLeader()
+        {
+            var user = await employeeService.GetCurrentUserAsync(); 
+            if (user.Role != Role.TeamLeader)
+            {
+                throw new UnauthorizedAccessException("Only Team Leaders Or Admins can access this method.");
+            }
+            var groups = await groupRepository.GetGroupsForTeamLeaderAsync(user.Id);
+            
+            var leads = await repository.GetLeadsForTeamLeader(groups);
+            return leads.Select(MapToDto).ToList();
         }
     }
 }

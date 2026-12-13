@@ -14,5 +14,10 @@ namespace CustomerRelationshipManagement.Dtos
         public DateTime? CreatedTo { get; set; }
         public DateTime? AssignedFrom { get; set; }
         public DateTime? AssignedTo { get; set; }
+
+       
     }
 }
+    
+
+

@@ -10,6 +10,7 @@ namespace CustomerRelationshipManagement.Repositories
         Task CreateAsync(Group group);
         Task UpdateAsync(int id , UpdateGroupDto updateGroupDto);
         Task DeleteAsync(int id);
+        Task<List<int>> GetGroupsForTeamLeaderAsync(string teamLeaderId);
         Task SaveChangesAsync();
 
     }
