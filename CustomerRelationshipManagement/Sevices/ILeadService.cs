@@ -16,7 +16,6 @@ namespace CustomerRelationshipManagement.Sevices
         Task<List<LeadComparisonDto>> GetLeadsThatSalesTriedToDublicateByProject(List<int> ProjectIds ,DateTime? startDate, DateTime? endDate);
         Task UpdateLeadStatus(int leadId , Status status, CreateCommentDto notes);
         Task SaveChangesAsync(); 
-        Task<bool> GetLeadsForSalesRep(string phoneNumber);
         Task<List<LeadDto>> GetLeadsForSalesRep();
         Task<List<LeadDto>> GetLeadsForTeamLeader();
 

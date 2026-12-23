@@ -379,13 +379,6 @@ namespace CustomerRelationshipManagement.Sevices
             return await leadDuplicateService.ListDuplicateLeadsByProjectIdsAsync(ProjectIds, startDate, endDate);
         }
 
-        public async Task<bool> GetLeadsForSalesRep(string phoneNumber)
-        {
-            var loginUser = await employeeService.GetCurrentUserAsync();
-            return await repository.GetLeadsQuery()
-                .AnyAsync(l => l.EmployeeId == loginUser.Id && l.PhoneNumber == phoneNumber);
-        }
-
         public async Task<List<LeadDto>> GetLeadsForSalesRep()
         {
 

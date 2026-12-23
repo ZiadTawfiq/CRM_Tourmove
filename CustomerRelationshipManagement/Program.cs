@@ -113,6 +113,11 @@ builder.Services.AddSingleton<
 
 builder.Services.Decorate<ILeadService, CachingLeadService>();
 builder.Services.Decorate<IleadDuplicateService, CachingLeadDuplicateService>();
+
+builder.Services.AddSingleton(
+    typeof(ISingleFlightService<>),
+    typeof(SingleFlightService<>)
+);
 // Configure JWT settings
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
 var jwtSettings = builder.Configuration

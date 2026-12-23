@@ -44,6 +44,7 @@ namespace CustomerRelationshipManagement.Controllers
         }
 
         [HttpPost("by-projects")]
+        [Authorize(Roles = "Admin,TeamLeader")]
         public async Task<ActionResult<List<LeadComparisonDto>>> ListByProjects(
             [FromBody] List<int> projectIds,
             [FromQuery] DateTime? startDate,
