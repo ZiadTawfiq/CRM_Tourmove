@@ -2,6 +2,7 @@ using CustomerRelationshipManagement.Design;
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
 using CustomerRelationshipManagement.LeadStatusHandler;
+using CustomerRelationshipManagement.Pagination;
 using CustomerRelationshipManagement.Repositories;
 using Microsoft.EntityFrameworkCore;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
@@ -401,6 +402,51 @@ namespace CustomerRelationshipManagement.Sevices
             
             var leads = await repository.GetLeadsForTeamLeader(groups);
             return leads.Select(MapToDto).ToList();
+        }
+
+        public async Task<PagedResult<LeadDto>> GetPagedAsync(int pageNumber = 1, int pageSize = 10)
+        {
+            pageNumber = pageNumber <= 0 ? 1 : pageNumber;
+            pageSize = pageSize <= 0 ? 10 : Math.Min(pageSize, 100);
+
+            var user = await employeeService.GetCurrentUserAsync();
+            string? salesRepUserId = null;
+            List<int>? teamLeaderGroupIds = null;
+            bool campaignOnly = false;
+
+            if (user.Role == Role.SalesRep)
+            {
+                salesRepUserId = user.Id;
+            }
+            else if (user.Role == Role.TeamLeader)
+            {
+                var groups = await groupRepository.GetGroupsForTeamLeaderAsync(user.Id);
+                if (user.GroupId.HasValue && !groups.Contains(user.GroupId.Value))
+                {
+                    groups.Add(user.GroupId.Value);
+                }
+                teamLeaderGroupIds = groups;
+            }
+            else if (user.Role == Role.Marketer)
+            {
+                campaignOnly = true;
+            }
+
+            var (items, totalItems) = await repository.GetPagedAsync(
+                pageNumber,
+                pageSize,
+                salesRepUserId,
+                teamLeaderGroupIds,
+                campaignOnly);
+
+            var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+
+            return new PagedResult<LeadDto>
+            {
+                TotalPages = totalPages,
+                TotalItems = totalItems,
+                Items = items.Select(MapToDto).ToList(),
+            };
         }
     }
 }

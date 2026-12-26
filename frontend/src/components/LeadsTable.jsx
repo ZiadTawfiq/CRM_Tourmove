@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { STATUS_META, TYPE_LEAD_META, STATUS, TYPE_LEAD, CANCELLATION_REASONS } from '../types/crmConstants';
+import { CRM_API } from '../services/api';
 
 export default function LeadsTable({
   leads,
@@ -54,6 +55,32 @@ export default function LeadsTable({
   const [hoveredRowId, setHoveredRowId] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [serverPaged, setServerPaged] = useState(null);
+
+  const canUseServerPaged =
+    activeTab === 'ALL' &&
+    !localSearch.trim() &&
+    projectFilter === 'ALL' &&
+    typeFilter === 'ALL' &&
+    channelFilter === 'ALL' &&
+    sortField === 'created' &&
+    !sortAsc;
+
+  useEffect(() => {
+    let active = true;
+    if (!canUseServerPaged) {
+      setServerPaged(null);
+      return;
+    }
+    CRM_API.getLeadsPaged(page, pageSize)
+      .then((res) => {
+        if (active) setServerPaged(res);
+      })
+      .catch(() => {
+        if (active) setServerPaged(null);
+      });
+    return () => { active = false; };
+  }, [canUseServerPaged, page, pageSize, leads]);
   const [showBulkAssign, setShowBulkAssign] = useState(false);
   const [statusModalTarget, setStatusModalTarget] = useState(null); // { ids: [], label: '' }
   const [nextStatus, setNextStatus] = useState(STATUS.FreshLead);
@@ -159,9 +186,15 @@ export default function LeadsTable({
   }, [filteredLeads, sortField, sortAsc]);
 
   // Pagination
-  const totalPages = Math.max(1, Math.ceil(sortedLeads.length / pageSize));
+  const usingServerPaged = canUseServerPaged && serverPaged !== null;
+  const totalCount = usingServerPaged ? serverPaged.totalItems : sortedLeads.length;
+  const totalPages = usingServerPaged
+    ? serverPaged.totalPages
+    : Math.max(1, Math.ceil(sortedLeads.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginatedLeads = sortedLeads.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const paginatedLeads = usingServerPaged
+    ? serverPaged.items
+    : sortedLeads.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const toggleSort = (field) => {
     if (sortField === field) {
@@ -1414,8 +1447,8 @@ export default function LeadsTable({
               </select>
             </div>
             <span>
-              عرض {sortedLeads.length === 0 ? 0 : (safePage - 1) * pageSize + 1} إلى{' '}
-              {Math.min(safePage * pageSize, sortedLeads.length)} من أصل {sortedLeads.length}
+              عرض {totalCount === 0 ? 0 : (safePage - 1) * pageSize + 1} إلى{' '}
+              {Math.min(safePage * pageSize, totalCount)} من أصل {totalCount}
             </span>
           </div>
 

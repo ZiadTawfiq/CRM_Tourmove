@@ -18,6 +18,12 @@ namespace CustomerRelationshipManagement.Repositories
         Task<List<Lead>> GetCampaignLeadsAsync();
         Task<List<Lead>> GetLeadsForSalesRep(string userId);
         Task<List<Lead>> GetLeadsForTeamLeader(List<int> groupIds);
+        Task<(List<Lead> Items, int TotalItems)> GetPagedAsync(
+            int pageNumber,
+            int pageSize,
+            string? salesRepUserId = null,
+            List<int>? teamLeaderGroupIds = null,
+            bool campaignOnly = false);
 
     }
 }

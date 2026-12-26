@@ -1,5 +1,6 @@
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
+using CustomerRelationshipManagement.Pagination;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -10,14 +11,10 @@ namespace CustomerRelationshipManagement.Sevices
         UserManager<Employee> userManager,
         RoleManager<IdentityRole> roleManager, IHttpContextAccessor httpContextAccessor) : IEmployeeService
     {
-        public async Task<IEnumerable<EmployeeDto>> GetAllAsync(int pageNumber, int pageSize)
+        public async Task<IEnumerable<EmployeeDto>> GetAllAsync()
         {
-            var employees = await userManager.Users.Include(e => e.TeamLeaderIds)
-                .OrderBy(e => e.Id)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
+            var employees = await userManager.Users
                 .ToListAsync();
-
             var result = new List<EmployeeDto>();
 
             foreach (var emp in employees)
@@ -153,6 +150,31 @@ namespace CustomerRelationshipManagement.Sevices
                 throw new KeyNotFoundException($"Employee with id {userId} not found");
             }
             return MapToDto(employee, (await userManager.GetRolesAsync(employee)).FirstOrDefault());
+        }
+
+      
+
+        public async Task<PagedResult<EmployeeDto>> GetPagedAsync(int pageNumber, int pageSize )
+        {
+            pageSize = pageSize <= 0 ? 10 : Math.Min(pageSize, 100);
+            pageNumber = pageNumber <= 0 ? 1 : pageNumber;
+            var employees = await userManager.Users
+                .AsNoTracking()
+                .OrderBy(e => e.Name)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+            var totalEmployees = await userManager.Users.AsNoTracking().CountAsync();
+            var totalPages = (int)Math.Ceiling((double)totalEmployees / pageSize);
+          
+            var result = employees.Select(emp =>MapToDto(emp , emp.Role.ToString())).ToList();
+
+            return new PagedResult<EmployeeDto>
+            {
+                TotalPages = totalPages,
+                TotalItems = totalEmployees,
+                Items = result
+            };
         }
     }
 }

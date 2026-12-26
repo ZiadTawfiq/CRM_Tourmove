@@ -1,5 +1,6 @@
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
+using CustomerRelationshipManagement.Pagination;
 using CustomerRelationshipManagement.Sevices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,14 @@ namespace CustomerRelationshipManagement.Controllers
         public async Task<ActionResult<IEnumerable<LeadDto>>> GetAll()
         {
             return Ok(await leadService.GetAllAsync());
+        }
+
+        [HttpGet("paged")]
+        public async Task<ActionResult<PagedResult<LeadDto>>> GetPaged(
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 10)
+        {
+            return Ok(await leadService.GetPagedAsync(pageNumber, pageSize));
         }
 
         [HttpGet("{id:int}")]

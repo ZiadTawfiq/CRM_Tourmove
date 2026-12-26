@@ -99,9 +99,12 @@ export default function App() {
       const sessionUser = CRM_API.getCurrentUser();
       const roleNum = Number(sessionUser?.role);
       const canViewDuplicates = roleNum === ROLES.Admin || roleNum === ROLES.TeamLeader;
+      const isAdminRole = roleNum === ROLES.Admin;
 
       const [l, p, g, c, e, o, cr, dups] = await Promise.all([
-        CRM_API.getLeads(),
+        isAdminRole
+          ? CRM_API.getLeads()
+          : CRM_API.getLeadsPaged(1, 100).then((res) => res.items || []),
         CRM_API.getProjects(),
         CRM_API.getGroups(),
         CRM_API.getChannels(),

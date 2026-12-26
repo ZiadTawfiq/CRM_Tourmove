@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Mail,
   Phone,
@@ -11,9 +11,12 @@ import {
   Users,
   Search,
   Eye,
-  EyeOff
+  EyeOff,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { ROLE_LABELS, ROLES } from '../types/crmConstants';
+import { CRM_API } from '../services/api';
 
 export default function TeamView({
   employees,
@@ -30,6 +33,9 @@ export default function TeamView({
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [serverPaged, setServerPaged] = useState(null);
 
   // Inline Edit
   const [editingId, setEditingId] = useState(null);
@@ -97,6 +103,37 @@ export default function TeamView({
       return true;
     });
   }, [employees, groups, roleFilter, groupFilter, searchQuery]);
+
+  const canUseServerPaged =
+    roleFilter === 'ALL' &&
+    groupFilter === 'ALL' &&
+    !searchQuery.trim();
+
+  useEffect(() => {
+    let active = true;
+    if (!canUseServerPaged) {
+      setServerPaged(null);
+      return;
+    }
+    CRM_API.getEmployeesPaged(page, pageSize)
+      .then((res) => {
+        if (active) setServerPaged(res);
+      })
+      .catch(() => {
+        if (active) setServerPaged(null);
+      });
+    return () => { active = false; };
+  }, [canUseServerPaged, page, pageSize, employees]);
+
+  const usingServerPaged = canUseServerPaged && serverPaged !== null;
+  const totalCount = usingServerPaged ? serverPaged.totalItems : filteredEmployees.length;
+  const totalPages = usingServerPaged
+    ? serverPaged.totalPages
+    : Math.max(1, Math.ceil(filteredEmployees.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedEmployees = usingServerPaged
+    ? serverPaged.items
+    : filteredEmployees.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const roleTabs = [
     { id: 'ALL', label: 'الكل', count: employees.length },
@@ -247,7 +284,7 @@ export default function TeamView({
           gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
           gap: '20px'
         }}>
-          {filteredEmployees.map(emp => {
+          {paginatedEmployees.map(emp => {
             const empLeads = leads.filter(l => l.employeeId === emp.id);
             const isEditing = editingId === emp.id;
             const isTeamLeader = Number(emp.role) === ROLES.TeamLeader;
@@ -533,6 +570,115 @@ export default function TeamView({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {totalCount > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '12px 16px',
+            backgroundColor: 'var(--bg-surface)',
+            borderRadius: '12px',
+            border: '1px solid var(--border-color)',
+            fontSize: '0.82rem',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span>عرض</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  fontFamily: 'inherit',
+                  fontSize: '0.8rem',
+                }}
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+            <span>
+              عرض {totalCount === 0 ? 0 : (safePage - 1) * pageSize + 1} إلى{' '}
+              {Math.min(safePage * pageSize, totalCount)} من أصل {totalCount}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-surface)',
+                color: safePage <= 1 ? 'var(--text-muted)' : 'var(--text-primary)',
+                cursor: safePage <= 1 ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontFamily: 'inherit',
+                fontSize: '0.78rem',
+              }}
+            >
+              <ChevronRight size={14} /> السابق
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).slice(0, 5).map((p) => (
+              <button
+                key={p}
+                onClick={() => setPage(p)}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: safePage === p ? 'var(--primary-light)' : 'transparent',
+                  color: safePage === p ? 'var(--primary)' : 'var(--text-secondary)',
+                  fontWeight: safePage === p ? 700 : 500,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  fontSize: '0.8rem',
+                }}
+              >
+                {p}
+              </button>
+            ))}
+            <button
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-surface)',
+                color: safePage >= totalPages ? 'var(--text-muted)' : 'var(--text-primary)',
+                cursor: safePage >= totalPages ? 'not-allowed' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontFamily: 'inherit',
+                fontSize: '0.78rem',
+              }}
+            >
+              التالي <ChevronLeft size={14} />
+            </button>
+          </div>
         </div>
       )}
     </div>

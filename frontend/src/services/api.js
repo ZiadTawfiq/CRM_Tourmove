@@ -2,6 +2,7 @@ import { STATUS, TYPE_LEAD, ROLES } from '../types/crmConstants';
 
 const API_BASE =
   localStorage.getItem('tourmove_api_base') ||
+  import.meta.env.VITE_API_BASE_URL ||
   import.meta.env.VITE_API_BASE ||
   'http://localhost:5207/api';
 const STORAGE_KEY_AUTH = 'tourmove_crm_auth_v2';
@@ -272,6 +273,15 @@ export const CRM_API = {
   async getLeads() {
     const data = await apiRequest('/leads');
     return (data || []).map(normalizeLead);
+  },
+
+  async getLeadsPaged(pageNumber = 1, pageSize = 10) {
+    const data = await apiRequest(`/leads/paged?pageNumber=${Number(pageNumber)}&pageSize=${Number(pageSize)}`);
+    return {
+      items: (data?.items || []).map(normalizeLead),
+      totalItems: data?.totalItems ?? 0,
+      totalPages: Math.max(1, data?.totalPages ?? 1),
+    };
   },
 
   async getLeadById(id) {
@@ -560,6 +570,15 @@ export const CRM_API = {
   async getEmployees() {
     const data = await apiRequest('/employees');
     return (data || []).map(normalizeEmployee);
+  },
+
+  async getEmployeesPaged(pageNumber = 1, pageSize = 10) {
+    const data = await apiRequest(`/employees/paged?pageNumber=${Number(pageNumber)}&pageSize=${Number(pageSize)}`);
+    return {
+      items: (data?.items || []).map(normalizeEmployee),
+      totalItems: data?.totalItems ?? 0,
+      totalPages: Math.max(1, data?.totalPages ?? 1),
+    };
   },
 
   async updateEmployee(id, { fullName, email, role }) {

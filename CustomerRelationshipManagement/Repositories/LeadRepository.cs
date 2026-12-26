@@ -143,5 +143,38 @@ namespace CustomerRelationshipManagement.Repositories
                 .Where(l => l.LeadGroups.Any(lg => groupIds.Contains(lg.GroupId ?? 0)))
                 .ToListAsync();
         }
+
+        public async Task<(List<Lead> Items, int TotalItems)> GetPagedAsync(
+            int pageNumber,
+            int pageSize,
+            string? salesRepUserId = null,
+            List<int>? teamLeaderGroupIds = null,
+            bool campaignOnly = false)
+        {
+            IQueryable<Lead> query = BuildLeadsWithDetailsQuery().AsNoTracking();
+
+            if (!string.IsNullOrEmpty(salesRepUserId))
+            {
+                query = query.Where(l => l.EmployeeId == salesRepUserId);
+            }
+            else if (teamLeaderGroupIds != null)
+            {
+                query = query.Where(l => l.LeadGroups.Any(lg => lg.GroupId.HasValue && teamLeaderGroupIds.Contains(lg.GroupId.Value)));
+            }
+            else if (campaignOnly)
+            {
+                query = query.Where(l => l.Channel.IsCampaign);
+            }
+
+            var totalItems = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(l => l.Created)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalItems);
+        }
     }
 }

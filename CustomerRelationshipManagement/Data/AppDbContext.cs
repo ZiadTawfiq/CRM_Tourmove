@@ -14,7 +14,21 @@ namespace CustomerRelationshipManagement.Data
         {
             base.OnModelCreating(modelBuilder);
 
-          
+            modelBuilder.Entity<Lead>()
+                .HasIndex(l => l.PhoneNumber);
+
+
+            modelBuilder.Entity<Lead>()
+               .HasIndex(l => l.EmployeeId);
+            modelBuilder.Entity<Lead>()
+                .HasIndex(l => l.Status);
+            modelBuilder.Entity<Lead>()
+                .HasIndex(l => l.ChannelId);
+            modelBuilder.Entity<Lead>()
+                .HasIndex(l => l.Created);
+
+
+
             modelBuilder.Entity<LeadGroup>()
                 .HasKey(lg => new { lg.LeadId, lg.GroupId });
             modelBuilder.Entity<LeadGroup>()
@@ -81,7 +95,7 @@ namespace CustomerRelationshipManagement.Data
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
-          
+            
             modelBuilder.ApplyConfigurationsFromAssembly(
                 typeof(AppDbContext).Assembly);
         }

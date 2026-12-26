@@ -1,5 +1,6 @@
 using CustomerRelationshipManagement.Dtos;
 using CustomerRelationshipManagement.Entities;
+using CustomerRelationshipManagement.Pagination;
 
 namespace CustomerRelationshipManagement.Sevices
 {
@@ -18,6 +19,7 @@ namespace CustomerRelationshipManagement.Sevices
         Task SaveChangesAsync(); 
         Task<List<LeadDto>> GetLeadsForSalesRep();
         Task<List<LeadDto>> GetLeadsForTeamLeader();
+        Task<PagedResult<LeadDto>> GetPagedAsync(int pageNumber = 1, int pageSize = 10);
 
 
     }
