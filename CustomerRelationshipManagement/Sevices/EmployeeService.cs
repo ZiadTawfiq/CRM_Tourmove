@@ -10,9 +10,14 @@ namespace CustomerRelationshipManagement.Sevices
         UserManager<Employee> userManager,
         RoleManager<IdentityRole> roleManager, IHttpContextAccessor httpContextAccessor) : IEmployeeService
     {
-        public async Task<IEnumerable<EmployeeDto>> GetAllAsync()
+        public async Task<IEnumerable<EmployeeDto>> GetAllAsync(int pageNumber, int pageSize)
         {
-            var employees = await userManager.Users.ToListAsync();
+            var employees = await userManager.Users.Include(e => e.TeamLeaderIds)
+                .OrderBy(e => e.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
             var result = new List<EmployeeDto>();
 
             foreach (var emp in employees)
